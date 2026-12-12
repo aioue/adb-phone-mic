@@ -69,9 +69,7 @@ figcaption { font-size: 14px; color: var(--dim); margin-top: 12px; }
 /* Hero: pitch on the left, the menu dropped open on the right. */
 .hero {
   padding: 0 var(--gut) clamp(28px, 4vw, 48px);
-  background:
-    radial-gradient(38% 60% at 88% 0%, rgb(0 240 255 / 0.16), transparent 75%),
-    var(--bg);
+  background: var(--bg);
 }
 .hero-in {
   display: grid;
@@ -101,13 +99,22 @@ h1 {
 .fine { font-size: 15px; color: var(--dim); }
 .fine code { color: inherit; }
 
-/* Right column: the menu hanging from the bar, then the phones in Sound
-   settings. Both screenshots are 1x, so they are never shown larger. */
-.shots { display: flex; flex-direction: column; align-items: flex-end; width: 460px; max-width: 100%; }
-.drop { padding-top: 5px; width: 306px; max-width: 100%; }
+/* Right column: the menu hanging from the bar. The screenshot is 1x, so it is
+   never shown larger. The cyan glow is a blurred layer centred behind it. */
+.shots { display: flex; flex-direction: column; align-items: flex-end; width: 306px; max-width: 100%; }
+.drop { position: relative; isolation: isolate; padding-top: 5px; width: 306px; max-width: 100%; }
+.drop::before {
+  content: "";
+  position: absolute;
+  inset: -110px -130px -90px;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(closest-side, rgb(0 240 255 / 0.42), rgb(0 240 255 / 0.16) 55%, transparent);
+  filter: blur(24px);
+}
 .drop img {
   display: block; width: 306px; border-radius: 12px;
-  box-shadow: 0 28px 70px rgb(0 0 0 / 0.65), 0 0 0 1px rgb(255 255 255 / 0.09), 0 0 90px rgb(0 240 255 / 0.14);
+  box-shadow: 0 28px 70px rgb(0 0 0 / 0.55), 0 0 0 1px rgb(255 255 255 / 0.09);
 }
 .drop figcaption { text-align: right; }
 
@@ -133,11 +140,6 @@ h1 {
 .box p { color: var(--soft); font-size: 16px; }
 .box > :last-child { margin-bottom: 0; }
 
-.shot { margin-top: clamp(32px, 4vw, 48px); width: 460px; max-width: 100%; }
-.shot img {
-  display: block; width: 460px; border-radius: 10px;
-  box-shadow: 0 18px 48px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.09);
-}
 
 .modes { list-style: none; padding: 0; margin: 0; }
 .modes { display: grid; gap: 12px; color: var(--soft); font-size: 16px; }
@@ -150,11 +152,9 @@ footer p { margin-block: 0; }
 /* Narrow: the menu hangs from the bar first, then the pitch. */
 @media (max-width: 760px) {
   .hero-in { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  /* Unwrap the column so the menu can sit above the pitch and the
-     Sound settings shot below it. */
+  /* Unwrap the column so the menu can sit above the pitch. */
   .shots { display: contents; }
   .drop { order: -1; justify-self: end; }
-  .shot { order: 1; margin-top: 16px; }
   .pitch { padding-top: 24px; }
   .app-icon { display: none; }
   .boxes { grid-template-columns: minmax(0, 1fr); }
