@@ -54,44 +54,22 @@
 
 <section class="features" aria-labelledby="what">
   <div class="features-in">
-    <h2 id="what">What it does</h2>
-
-    <article class="row">
-      <h3>One microphone per connection</h3>
-      <div>
+    <h2 id="what" class="vh">What it does</h2>
+    <div class="boxes">
+      <article class="box">
+        <h3>One microphone per connection</h3>
         <p>Each adb connection of a phone becomes a Mac input device named <code>&lt;phone&gt; USB</code> or <code>&lt;phone&gt; WIFI</code>, for example "Pixel 8a USB". A phone on both USB and Wi-Fi has two microphones, and you pick one.</p>
         <p>They show up in macOS Sound settings, and in any app that picks a microphone. The audio comes from the phone through <a href="https://github.com/Genymobile/scrcpy">scrcpy</a> audio capture.</p>
-      </div>
-    </article>
-
-    <article class="row">
-      <h3>Starts muted</h3>
-      <div>
-        <p>Every microphone starts muted. A muted microphone does not stream: no scrcpy runs for it. Mute is per phone and per transport, and the app remembers it.</p>
-      </div>
-    </article>
-
-    <article class="row">
-      <h3>Noise modes</h3>
-      <ul class="modes">
-        <li><b>None</b>The plain microphone. The default.</li>
-        <li><b>Phone</b>Android's voice-communication source, with the phone's own echo cancellation, noise suppression and gain control.</li>
-        <li><b>RNNoise</b>Noise suppression run on the Mac, inside the app. It adds at most 10&nbsp;ms.</li>
-      </ul>
-    </article>
-
-    <article class="row">
-      <h3>Notifications</h3>
-      <div>
-        <p>A notification says when a microphone appears, with an Unmute button. The menu bar icon shows the state at a glance.</p>
-        <ul class="states">
-          <li><span class="ic"><img src="img/tray-idle.png" alt="" width="18" height="18"></span>Idle</li>
-          <li><span class="ic"><img src="img/tray-live.png" alt="" width="18" height="18"></span>Live</li>
-          <li><span class="ic"><img src="img/tray-paused.png" alt="" width="18" height="18"></span>All muted</li>
-          <li><span class="ic"><img src="img/tray-attention.png" alt="" width="18" height="18"></span>Needs attention</li>
+      </article>
+      <article class="box">
+        <h3>Noise modes</h3>
+        <ul class="modes">
+          <li><b>None</b>The plain microphone. The default.</li>
+          <li><b>Phone</b>Android's voice-communication source, with the phone's own echo cancellation, noise suppression and gain control.</li>
+          <li><b>RNNoise</b>Noise suppression run on the Mac, inside the app. It adds at most 10&nbsp;ms.</li>
         </ul>
-      </div>
-    </article>
+      </article>
+    </div>
   </div>
 </section>
 </main>

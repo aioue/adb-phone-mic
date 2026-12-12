@@ -14,7 +14,7 @@
   --cyan-ink: #7ff6ff;
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  /* Side gutter shared by every band, so the bar, hero and rows line up. */
+  /* Side gutter shared by every band, so the bar, hero and boxes line up. */
   --gut: max(5vw, 16px, env(safe-area-inset-left, 0px));
 }
 * { box-sizing: border-box; min-width: 0; }
@@ -64,11 +64,11 @@ figcaption { font-size: 14px; color: var(--dim); margin-top: 12px; }
   display: inline-flex; padding: 4px 8px; border-radius: 6px;
   background: rgb(255 255 255 / 0.18);
 }
-.tray img, .ic img { display: block; width: 18px; height: 18px; filter: invert(1); }
+.tray img { display: block; width: 18px; height: 18px; filter: invert(1); }
 
 /* Hero: pitch on the left, the menu dropped open on the right. */
 .hero {
-  padding: 0 var(--gut) clamp(48px, 7vw, 104px);
+  padding: 0 var(--gut) clamp(28px, 4vw, 48px);
   background:
     radial-gradient(38% 60% at 88% 0%, rgb(0 240 255 / 0.16), transparent 75%),
     var(--bg);
@@ -79,7 +79,7 @@ figcaption { font-size: 14px; color: var(--dim); margin-top: 12px; }
   gap: clamp(32px, 6vw, 96px);
   align-items: start;
 }
-.pitch { padding-top: clamp(40px, 7vw, 96px); max-width: 640px; }
+.pitch { padding-top: clamp(32px, 5vw, 64px); max-width: 640px; }
 .app-icon { display: block; width: 88px; margin: 0 0 22px -8px; }
 h1 {
   font-size: clamp(38px, 4.4vw, 54px);
@@ -111,28 +111,27 @@ h1 {
 }
 .drop figcaption { text-align: right; }
 
-/* What it does: ruled rows, title left and detail right. */
+/* What it does: two boxes side by side, so the page stays one screen tall. */
 .features {
-  padding: clamp(48px, 7vw, 96px) var(--gut);
+  padding: clamp(28px, 4vw, 48px) var(--gut);
   background: var(--bg2);
   border-top: 1px solid var(--line);
 }
-h2 {
-  font-size: clamp(30px, 3.6vw, 44px);
-  line-height: 1.05;
-  letter-spacing: -0.02em;
-  margin-bottom: clamp(24px, 3vw, 40px);
-}
-.row {
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.boxes {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-  gap: 12px clamp(24px, 5vw, 72px);
-  padding-block: clamp(24px, 3vw, 36px);
-  border-top: 1px solid var(--line);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(16px, 2vw, 24px);
 }
-.row h3 { font-size: clamp(20px, 2vw, 24px); line-height: 1.2; letter-spacing: -0.01em; }
-.row p { color: var(--soft); }
-.row > div > :last-child { margin-bottom: 0; }
+.box {
+  padding: clamp(20px, 2.4vw, 28px);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg);
+}
+.box h3 { font-size: clamp(19px, 1.8vw, 22px); line-height: 1.2; letter-spacing: -0.01em; margin-bottom: 14px; }
+.box p { color: var(--soft); font-size: 16px; }
+.box > :last-child { margin-bottom: 0; }
 
 .shot { margin-top: clamp(32px, 4vw, 48px); width: 460px; max-width: 100%; }
 .shot img {
@@ -140,18 +139,10 @@ h2 {
   box-shadow: 0 18px 48px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.09);
 }
 
-.modes, .states { list-style: none; padding: 0; margin: 0; }
-.modes {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
-  gap: 16px 32px;
-  color: var(--soft);
-}
-.modes b { display: block; color: var(--cyan); font-size: 19px; margin-bottom: 4px; }
+.modes { list-style: none; padding: 0; margin: 0; }
+.modes { display: grid; gap: 12px; color: var(--soft); font-size: 16px; }
+.modes b { display: block; color: var(--cyan); font-size: 17px; margin-bottom: 2px; }
 
-.states { display: flex; flex-wrap: wrap; gap: 10px 24px; margin-top: 18px; }
-.states li { display: flex; align-items: center; gap: 10px; font-size: 15px; color: var(--soft); }
-.ic { display: inline-flex; padding: 7px; border-radius: 8px; background: #262b35; }
 
 footer { padding: 24px var(--gut); border-top: 1px solid var(--line); font-size: 14px; color: var(--dim); }
 footer p { margin-block: 0; }
@@ -166,7 +157,7 @@ footer p { margin-block: 0; }
   .shot { order: 1; margin-top: 16px; }
   .pitch { padding-top: 24px; }
   .app-icon { display: none; }
-  .row { grid-template-columns: minmax(0, 1fr); }
+  .boxes { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 340px) {
   .bar nav a:last-child { display: none; }
