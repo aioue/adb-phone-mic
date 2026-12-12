@@ -2,6 +2,8 @@
 
 A macOS menu bar app that turns each Android phone connected through adb into its own microphone on the Mac.
 
+Website: https://aioue.github.io/adb-phone-mic/
+
 <!-- screenshots -->
 
 ## What it does
