@@ -13,161 +13,91 @@
 </head>
 <body>
 
-<header class="top band">
-  <a class="brand" href="./"><img src="img/favicon.png" alt="" width="28" height="28">Phone Mic</a>
-  <nav class="scroll" aria-label="Sections">
-    <a href="#features">Features</a>
-    <a href="#requirements">Requirements</a>
-    <a href="#install">Install</a>
-    <a href="#how">How it works</a>
-    <a href="#licence">Licence</a>
-    <a href="https://github.com/aioue/adb-phone-mic">GitHub</a>
-  </nav>
+<!-- The site header is drawn as a macOS menu bar; the real menu screenshot
+     in the hero hangs from the highlighted Phone Mic status icon. -->
+<header class="bar">
+  <div class="bar-in">
+    <a class="brand" href="./"><img src="img/favicon.png" alt="" width="20" height="20">Phone Mic</a>
+    <nav aria-label="Site">
+      <a href="https://github.com/aioue/adb-phone-mic#install">Install</a>
+      <a href="https://github.com/aioue/adb-phone-mic">GitHub</a>
+    </nav>
+    <span class="tray" aria-hidden="true"><img src="img/tray-paused.png" alt="" width="18" height="18"></span>
+  </div>
 </header>
 
 <main>
-<section class="hero band">
-  <div class="hero-text">
-    <img class="app-icon" src="img/app-icon.png" alt="Phone Mic app icon: a cyan phone outline with a microphone, on a near-black rounded square" width="128" height="128">
-    <h1>Your Android phone as a Mac microphone</h1>
-    <p class="lede">Phone Mic is a macOS menu bar app. Each Android phone connected through adb, over USB or wireless debugging, becomes its own microphone on the Mac.</p>
-    <p class="actions">
-      <a class="btn primary" href="#install">Install</a>
-      <a class="btn" href="https://github.com/aioue/adb-phone-mic">Source on GitHub</a>
-    </p>
-    <p class="fine">Free and open source, MIT licence. Apple silicon, macOS 26. Built from source with <code>make</code>.</p>
-  </div>
-  <figure class="hero-shot">
-    <div class="menubar" aria-hidden="true">
-      <span class="mb-dot"></span><span class="mb-dot"></span>
-      <span class="mb-space"></span>
-      <span class="ic on"><img src="img/tray-paused.png" alt="" width="18" height="18"></span>
+<section class="hero">
+  <div class="hero-in">
+    <div class="pitch">
+      <img class="app-icon" src="img/app-icon.png" alt="Phone Mic app icon: a cyan phone outline with a microphone, on a near-black rounded square" width="96" height="96">
+      <h1>Your Android phone as a Mac microphone</h1>
+      <p class="lede">Phone Mic is a macOS menu bar app. Each Android phone connected through adb, over USB or wireless debugging, becomes its own microphone on the Mac.</p>
+      <p class="actions">
+        <a class="btn primary" href="https://github.com/aioue/adb-phone-mic#install">Install</a>
+        <a class="btn" href="https://github.com/aioue/adb-phone-mic">Source on GitHub</a>
+      </p>
+      <p class="fine">Free and open source, MIT licence. Apple silicon, macOS 26. Built from source with <code>make</code>.</p>
     </div>
-    <img class="menu" src="img/menu.png" alt="The Phone Mic menu. Header: Phone Mic, Muted. Three rows, each with a mute toggle: Pixel 8a over Wi-Fi, Pixel 2XL over USB, Pixel 2XL over Wi-Fi, all muted. Then Unmute all, Sound Input settings, Open log and Quit." width="306" height="251">
-    <figcaption>The menu with three phone microphones, all muted.</figcaption>
-  </figure>
+    <div class="shots">
+      <figure class="drop">
+        <img src="img/menu.png" alt="The Phone Mic menu. Header: Phone Mic, Muted. Three rows, each with a mute toggle: Pixel 8a over Wi-Fi, Pixel 2XL over USB, Pixel 2XL over Wi-Fi, all muted. Then Unmute all, Sound Input settings, Open log and Quit." width="306" height="251">
+        <figcaption>Three phone microphones, all muted.</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="img/sound-input.png" alt="macOS Sound settings input list showing three devices of type Virtual: Pixel 2XL USB, Pixel 2XL WIFI and Pixel 8a WIFI" width="460" height="74">
+        <figcaption>The same phones in macOS Sound settings.</figcaption>
+      </figure>
+    </div>
+  </div>
 </section>
 
-<section id="features" class="band">
-  <h2>What it does</h2>
-  <div class="grid">
-    <article>
+<section class="features" aria-labelledby="what">
+  <div class="features-in">
+    <h2 id="what">What it does</h2>
+
+    <article class="row">
       <h3>One microphone per connection</h3>
-      <p>Each adb connection of a phone becomes a Mac input device named <code>&lt;phone&gt; USB</code> or <code>&lt;phone&gt; WIFI</code>, for example "Pixel 8a USB". A phone on both USB and Wi-Fi has two microphones, and you pick one.</p>
+      <div>
+        <p>Each adb connection of a phone becomes a Mac input device named <code>&lt;phone&gt; USB</code> or <code>&lt;phone&gt; WIFI</code>, for example "Pixel 8a USB". A phone on both USB and Wi-Fi has two microphones, and you pick one.</p>
+        <p>They show up in macOS Sound settings, and in any app that picks a microphone. The audio comes from the phone through <a href="https://github.com/Genymobile/scrcpy">scrcpy</a> audio capture.</p>
+      </div>
     </article>
-    <article>
+
+    <article class="row">
       <h3>Starts muted</h3>
-      <p>Every microphone starts muted. A muted microphone does not stream: no scrcpy runs for it. Mute is per phone and per transport, and the app remembers it.</p>
+      <div>
+        <p>Every microphone starts muted. A muted microphone does not stream: no scrcpy runs for it. Mute is per phone and per transport, and the app remembers it.</p>
+      </div>
     </article>
-    <article>
+
+    <article class="row">
       <h3>Noise modes</h3>
       <ul class="modes">
-        <li><b>None</b> The plain microphone. The default.</li>
-        <li><b>Phone</b> Android's voice-communication source, with the phone's own echo cancellation, noise suppression and gain control.</li>
-        <li><b>RNNoise</b> Noise suppression run on the Mac, inside the app. It adds at most 10 ms.</li>
+        <li><b>None</b>The plain microphone. The default.</li>
+        <li><b>Phone</b>Android's voice-communication source, with the phone's own echo cancellation, noise suppression and gain control.</li>
+        <li><b>RNNoise</b>Noise suppression run on the Mac, inside the app. It adds at most 10&nbsp;ms.</li>
       </ul>
     </article>
-    <article>
+
+    <article class="row">
       <h3>Notifications</h3>
-      <p>A notification says when a microphone appears, with an Unmute button. The menu bar icon shows the state at a glance.</p>
-      <ul class="states">
-        <li><span class="ic"><img src="img/tray-idle.png" alt="" width="18" height="18"></span>Idle</li>
-        <li><span class="ic"><img src="img/tray-live.png" alt="" width="18" height="18"></span>Live</li>
-        <li><span class="ic"><img src="img/tray-paused.png" alt="" width="18" height="18"></span>All muted</li>
-        <li><span class="ic"><img src="img/tray-attention.png" alt="" width="18" height="18"></span>Needs attention</li>
-      </ul>
+      <div>
+        <p>A notification says when a microphone appears, with an Unmute button. The menu bar icon shows the state at a glance.</p>
+        <ul class="states">
+          <li><span class="ic"><img src="img/tray-idle.png" alt="" width="18" height="18"></span>Idle</li>
+          <li><span class="ic"><img src="img/tray-live.png" alt="" width="18" height="18"></span>Live</li>
+          <li><span class="ic"><img src="img/tray-paused.png" alt="" width="18" height="18"></span>All muted</li>
+          <li><span class="ic"><img src="img/tray-attention.png" alt="" width="18" height="18"></span>Needs attention</li>
+        </ul>
+      </div>
     </article>
   </div>
-</section>
-
-<section id="screens" class="band alt">
-  <div class="split">
-    <div>
-      <h2>Ordinary Mac inputs</h2>
-      <p>The phones show up in macOS Sound settings, and in any app that picks a microphone, like any other input. The audio comes from the phone through <a href="https://github.com/Genymobile/scrcpy">scrcpy</a> audio capture.</p>
-      <p>The menu has a row per microphone with a round mute toggle. A row's submenu sets the noise mode and copies the phone's serial. Other items: Mute all, Sound Input settings, Open log and Quit.</p>
-    </div>
-    <figure class="shot">
-      <img src="img/sound-input.png" alt="macOS Sound settings input list showing three devices of type Virtual: Pixel 2XL USB, Pixel 2XL WIFI and Pixel 8a WIFI" width="460" height="74">
-      <figcaption>macOS Sound settings, Input tab.</figcaption>
-    </figure>
-  </div>
-</section>
-
-<section id="requirements" class="band">
-  <h2>Requirements</h2>
-  <ul class="reqs">
-    <li><b>Mac</b> Apple silicon. Built and run so far on macOS 26.7.3 only; the app declares macOS 26 as its minimum.</li>
-    <li><b>Tools</b> Xcode Command Line Tools (<code>swiftc</code>, <code>cc</code>, <code>clang</code>, <code>git</code>, <code>curl</code>). Xcode itself is needed only to rebuild the icons.</li>
-    <li><b>Homebrew</b> <a href="https://brew.sh">Homebrew</a> <code>scrcpy</code> and <code>adb</code> (Android platform-tools), expected in <code>/opt/homebrew/bin</code>. Tested with scrcpy 5.0.1.</li>
-    <li><b>Phone</b> Android 11 or newer, per scrcpy's <a href="https://github.com/Genymobile/scrcpy/blob/v5.0.1/doc/audio.md">audio documentation</a>. On Android 11 the screen must be unlocked when scrcpy starts. Only the author's phones have been tried.</li>
-    <li><b>Debugging</b> USB debugging on the phone, or wireless debugging paired once with <code>adb pair</code>.</li>
-  </ul>
-</section>
-
-<section id="install" class="band alt">
-  <h2>Install</h2>
-  <div class="split">
-    <div>
-      <pre><code>brew install scrcpy
-brew install --cask android-platform-tools
-git clone https://github.com/aioue/adb-phone-mic.git
-cd adb-phone-mic
-make            # builds into build/ and touches nothing else
-make install    # asks for sudo to install the drivers</code></pre>
-    </div>
-    <div>
-      <p><code>make</code> downloads RNNoise (checked against a pinned sha256) and BlackHole (a pinned commit, over https), and builds the app and the drivers into <code>build/</code>.</p>
-      <p><code>make install</code> copies the drivers into <code>/Library/Audio/Plug-Ins/HAL</code> and restarts <code>coreaudiod</code>, so audio drops for a moment. It copies the app to <code>~/Applications</code> and starts two LaunchAgents: the app at login, and the adb server. Starting the adb server job runs <code>adb kill-server</code> first, so phones on adb drop for a moment.</p>
-      <p><code>make uninstall</code> removes all of that. Signing, permissions and troubleshooting are in the <a href="https://github.com/aioue/adb-phone-mic#readme">README</a>.</p>
-    </div>
-  </div>
-</section>
-
-<section id="how" class="band">
-  <h2>How it works</h2>
-  <ol class="flow">
-    <li><b>Phone</b> scrcpy captures the phone's microphone over adb.</li>
-    <li><b>App</b> reads raw 48 kHz 16-bit stereo PCM from scrcpy, buffers it, and runs RNNoise on it if that mode is on.</li>
-    <li><b>Driver</b> plays it into a hidden output, "Phone Mic feed N", looped into the named input.</li>
-    <li><b>Your apps</b> read the phone like any other microphone.</li>
-  </ol>
-  <div class="grid two">
-    <p><b>Slots.</b> The app has a pool of driver slots, each a copy of the BlackHole audio driver built with its own names and UUIDs. There are 4 by default (two phones, each on USB and Wi-Fi), set with <code>make SLOTS=n</code> from 1 to 9. A connection beyond the pool waits, shown in the menu, until a slot frees.</p>
-    <p><b>Recordings survive reconnects.</b> A connection that leaves adb keeps its microphone, silent, for 60 s, so a re-plug or a Wi-Fi reconnect does not end a recording. Restarting the app keeps the microphones too.</p>
-    <p><b>Buffer.</b> The app holds 100 ms of audio before it plays, because the phones pause. When the buffer runs dry it grows to cover the next pause; above 400 ms it drops back to 100 ms, so latency cannot creep.</p>
-    <p><b>adb server.</b> The adb server runs as its own LaunchAgent, so it does not belong to, and die with, whichever client started it.</p>
-  </div>
-</section>
-
-<section id="licence" class="band alt">
-  <h2>Licence and credits</h2>
-  <div class="grid">
-    <article>
-      <h3>Phone Mic</h3>
-      <p>MIT licence. See <a href="https://github.com/aioue/adb-phone-mic/blob/main/LICENSE">LICENSE</a>. The driver build script, <code>driver/build-driver.sh</code>, is GPL-3.0, because its patches carry BlackHole source.</p>
-    </article>
-    <article>
-      <h3>RNNoise</h3>
-      <p><a href="https://github.com/xiph/rnnoise">RNNoise</a> 0.2, BSD-3-Clause. Linked statically into the app; its notice ships in the app bundle.</p>
-    </article>
-    <article>
-      <h3>BlackHole</h3>
-      <p>The drivers are built on your Mac from <a href="https://github.com/ExistentialAudio/BlackHole">BlackHole</a> by Existential Audio Inc., so each built driver is GPL-3.0. No driver binaries are distributed. Phone Mic is not made, endorsed or supported by Existential Audio.</p>
-    </article>
-    <article>
-      <h3>scrcpy and adb</h3>
-      <p><a href="https://github.com/Genymobile/scrcpy">scrcpy</a> and adb (Android platform-tools), Apache-2.0, installed from Homebrew and run as separate programs. They are not bundled.</p>
-    </article>
-  </div>
-  <p class="more">Full details: <a href="https://github.com/aioue/adb-phone-mic/blob/main/THIRD_PARTY_NOTICES.md">THIRD_PARTY_NOTICES.md</a>.</p>
 </section>
 </main>
 
-<footer class="band">
-  <img src="img/favicon.png" alt="" width="24" height="24">
-  <span>Phone Mic. MIT licence.</span>
-  <a href="https://github.com/aioue/adb-phone-mic">github.com/aioue/adb-phone-mic</a>
+<footer>
+  <p>Phone Mic. <a href="https://github.com/aioue/adb-phone-mic/blob/main/LICENSE">MIT licence</a>. <a href="https://github.com/aioue/adb-phone-mic/blob/main/THIRD_PARTY_NOTICES.md">Third-party notices</a>.</p>
 </footer>
 
 </body>
