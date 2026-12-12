@@ -1,10 +1,10 @@
-# Phone Mic
+# ADB Phone Mic
 
 A macOS menu bar app that turns each Android phone connected through adb into its own microphone on the Mac.
 
 Website: https://aioue.net/adb-phone-mic/
 
-<img src="docs/img/menu.png" width="306" alt="The Phone Mic menu: three phone microphones, Pixel 8a over Wi-Fi live, Pixel 2XL over USB and over Wi-Fi muted">
+<img src="docs/img/menu.png" width="306" alt="The app's menu: three phone microphones, Pixel 8a over Wi-Fi live, Pixel 2XL over USB and over Wi-Fi muted">
 
 ## What it does
 
@@ -41,7 +41,7 @@ make install    # asks for sudo to install the drivers
 `make install` does this:
 
 - Copies `PhoneMic<N>.driver` into `/Library/Audio/Plug-Ins/HAL` (needs sudo) and restarts `coreaudiod`. Audio drops for a moment.
-- Copies `Phone Mic.app` to `~/Applications`.
+- Copies `Phone Mic.app` to `~/Applications`. On the Mac the app is called Phone Mic.
 - Writes two LaunchAgents to `~/Library/LaunchAgents` and starts them: `net.aioue.phonemic` (the app, at login) and `net.aioue.phonemic.adb-server` (the adb server). Starting the adb server job runs `adb kill-server` first, so phones on adb drop for a moment.
 
 `make uninstall` removes all of that. It keeps `~/Library/Logs/PhoneMic` and `~/Library/Application Support/PhoneMic`.

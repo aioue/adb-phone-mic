@@ -1,6 +1,6 @@
 # Third-party notices
 
-Phone Mic itself is MIT licensed (see LICENSE). It uses the software below.
+ADB Phone Mic itself is MIT licensed (see LICENSE). It uses the software below.
 
 ## RNNoise (BSD-3-Clause)
 
@@ -67,15 +67,15 @@ hung it (the script's comments say why).
   without prior written permission from Existential Audio Inc." Its README says of non-GPL use: "BlackHole
   is licensed under GPL-3.0. You can use BlackHole as long as your app is also licensed as GPL-3.0. For all
   other applications please contact Existential Audio directly", and tells people who customise it to
-  change `kDriver_Name`, `kPlugIn_BundleID` and `kPlugIn_Icon`. The Phone Mic drivers follow that: they
+  change `kDriver_Name`, `kPlugIn_BundleID` and `kPlugIn_Icon`. The ADB Phone Mic drivers follow that: they
   use their own names (`PhoneMic<N>`, "Phone Mic <N>"), bundle ids (`net.aioue.phonemic.driver<N>`) and
-  manufacturer name, and no BlackHole icon is included. Phone Mic is not made, endorsed or supported by
+  manufacturer name, and no BlackHole icon is included. ADB Phone Mic is not made, endorsed or supported by
   Existential Audio. Internal code symbols such as `BlackHole_Create` remain inside the driver, as the
   factory function name.
 
 ## scrcpy and adb (Apache-2.0)
 
-Phone Mic runs [scrcpy](https://github.com/Genymobile/scrcpy) (Apache-2.0) and `adb` (Android platform-tools)
+ADB Phone Mic runs [scrcpy](https://github.com/Genymobile/scrcpy) (Apache-2.0) and `adb` (Android platform-tools)
 as separate programs, installed from Homebrew. They are not bundled or redistributed here. The
 `scrcpy-recorder-priority.dylib` that the app loads into scrcpy is this repo's own code
 (`src/scrcpy-recorder-priority.c`).
