@@ -1,0 +1,130 @@
+#!/bin/sh
+# adb-phone-mic setup | uninstall | help
+# Installs or removes Phone Mic's system and user parts from a directory holding a built
+# "Phone Mic.app" and drivers/PhoneMic<N>.driver. `make install` and `make uninstall` call it, and so
+# does the Homebrew formula's bin/adb-phone-mic wrapper (the formula builds the app but installs
+# nothing outside Homebrew's folders; the drivers and LaunchAgents live outside it, so this does them).
+# Not run from the build step: it needs sudo and restarts coreaudiod.
+#
+# The labels, folders and slot count come from the app's Info.plist (the Makefile put them there), so
+# this script and the app cannot disagree. They fall back to the Makefile defaults when the plist is
+# not readable (an uninstall after the app is gone). AGENT_LABEL, ADB_LABEL, LOG_DIR, SUPPORT_DIR,
+# SLOTS and HAL_DIR in the environment override them.
+set -eu
+
+here=$(cd "$(dirname "$0")" && pwd)
+top=$(dirname "$here")
+usage() {
+  cat <<USAGE
+Usage: adb-phone-mic setup [options]      install (or update) Phone Mic
+       adb-phone-mic uninstall [options]  remove it
+       adb-phone-mic help                 this text
+
+Installs the drivers into /Library/Audio/Plug-Ins/HAL (sudo asks for your password; coreaudiod is
+restarted when a driver changed, so audio drops for a moment) and two LaunchAgents into
+~/Library/LaunchAgents: the adb server job (adb kill-server runs first, so phones on adb drop for a
+moment) and the Phone Mic app. Safe to re-run: unchanged drivers are left alone.
+uninstall removes the LaunchAgents and the drivers. It keeps the logs and the support folder.
+
+Options:
+  --app PATH         the built Phone Mic.app (default: build/Phone Mic.app beside this script's repo)
+  --drivers DIR      the folder holding PhoneMic<N>.driver (default: build/drivers)
+  --copy-to DIR      copy the app into DIR first and run that copy (make install uses ~/Applications);
+                     without it the LaunchAgent runs the app at --app, in place
+  --packaging DIR    the LaunchAgent templates *.plist.in (default: packaging beside the scripts)
+USAGE
+}
+
+app="$top/build/Phone Mic.app"
+drivers="$top/build/drivers"
+packaging="$top/packaging"
+copy_to=
+mode=
+case ${1:-} in
+  setup) mode=install; shift ;;
+  uninstall) mode=uninstall; shift ;;
+  help|-h|--help) usage; exit 0 ;;
+  "") usage >&2; exit 2 ;;
+  *) echo "adb-phone-mic: unknown command $1" >&2; usage >&2; exit 2 ;;
+esac
+while [ $# -gt 0 ]; do
+  case $1 in
+    --app) app=${2:?--app needs a path}; shift ;;
+    --drivers) drivers=${2:?--drivers needs a path}; shift ;;
+    --copy-to) copy_to=${2:?--copy-to needs a path}; shift ;;
+    --packaging) packaging=${2:?--packaging needs a path}; shift ;;
+    *) echo "adb-phone-mic: unknown option $1" >&2; usage >&2; exit 2 ;;
+  esac
+  shift
+done
+
+plist_value() { plutil -extract "$1" raw -o - "$app/Contents/Info.plist" 2>/dev/null || true; }
+# Env, then the app's Info.plist, then the Makefile default.
+setting() { # name plist-key default
+  eval "cur=\${$1:-}"
+  [ -n "$cur" ] || cur=$(plist_value "$2")
+  [ -n "$cur" ] || cur=$3
+  case $cur in "~"*) cur=$HOME${cur#"~"} ;; esac
+  printf '%s' "$cur"
+}
+AGENT_LABEL=$(setting AGENT_LABEL PhoneMicAgentLabel net.aioue.phonemic)
+ADB_LABEL=$(setting ADB_LABEL PhoneMicAdbServerLabel net.aioue.phonemic.adb-server)
+LOG_DIR=$(setting LOG_DIR PhoneMicLogDir "$HOME/Library/Logs/PhoneMic")
+SUPPORT_DIR=$(setting SUPPORT_DIR PhoneMicSupportDir "$HOME/Library/Application Support/PhoneMic")
+SLOTS=$(setting SLOTS PhoneMicSlots 4)
+HAL_DIR=${HAL_DIR:-/Library/Audio/Plug-Ins/HAL}
+LAUNCH_DIR=$HOME/Library/LaunchAgents
+UID_NUM=$(id -u)
+app_name=$(basename "$app")
+
+# The agent's job runs `open -W`, so bootout stops only `open`; the app itself must be stopped too,
+# or the new binary would not start. SIGTERM makes it stop its scrcpy children (waiting up to 3 s)
+# and exit with the mics left shown, touching no CoreAudio; the next start adopts them. Never SIGKILL
+# it here and never hide the mics: that would end a recording from them.
+stop_app() {
+  launchctl bootout "gui/$UID_NUM/$AGENT_LABEL" 2>/dev/null || true
+  /usr/bin/pkill -TERM -x phone-mic 2>/dev/null || true
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    pgrep -x phone-mic >/dev/null || break
+    sleep 1
+  done
+}
+
+if [ "$mode" = uninstall ]; then
+  stop_app
+  launchctl bootout "gui/$UID_NUM/$ADB_LABEL" 2>/dev/null || true
+  rm -f "$LAUNCH_DIR/$AGENT_LABEL.plist" "$LAUNCH_DIR/$ADB_LABEL.plist"
+  [ -z "$copy_to" ] || rm -rf "${copy_to:?}/$app_name"
+  # Restarting coreaudiod is what unloads the drivers (-9: see install-drivers.sh).
+  sudo sh -c "rm -rf '$HAL_DIR'/PhoneMic[1-9].driver; killall -9 coreaudiod || true"
+  echo "Removed. Logs and settings stay in $LOG_DIR and $SUPPORT_DIR."
+  exit 0
+fi
+
+[ -f "$app/Contents/Info.plist" ] || { echo "adb-phone-mic: no built app at $app" >&2; exit 1; }
+[ -d "$drivers/PhoneMic1.driver" ] || { echo "adb-phone-mic: no PhoneMic1.driver in $drivers" >&2; exit 1; }
+[ -f "$packaging/agent.plist.in" ] || { echo "adb-phone-mic: no LaunchAgent templates in $packaging" >&2; exit 1; }
+
+echo "Installing drivers (sudo asks for your password)"
+sudo "$here/install-drivers.sh" "$drivers" "$HAL_DIR" "$SLOTS"
+stop_app
+mkdir -p "$LAUNCH_DIR" "$LOG_DIR" "$SUPPORT_DIR"
+if [ -n "$copy_to" ]; then
+  mkdir -p "$copy_to"
+  rm -rf "${copy_to:?}/$app_name"
+  /usr/bin/ditto "$app" "$copy_to/$app_name"
+  app=$copy_to/$app_name
+fi
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app"
+sed -e "s|@ADB_LABEL@|$ADB_LABEL|" -e "s|@LOG_DIR@|$LOG_DIR|" \
+  "$packaging/adb-server.plist.in" > "$LAUNCH_DIR/$ADB_LABEL.plist"
+sed -e "s|@AGENT_LABEL@|$AGENT_LABEL|" -e "s|@APP@|$app|" -e "s|@LOG_DIR@|$LOG_DIR|" \
+  "$packaging/agent.plist.in" > "$LAUNCH_DIR/$AGENT_LABEL.plist"
+# The adb server job is started before the agent, which expects a server and does not start one.
+# `adb kill-server` first: a server some client forked holds port 5037, and the job could not bind
+# until it exits. Phones on adb drop for a moment; Phone Mic restarts their scrcpy.
+launchctl bootout "gui/$UID_NUM/$ADB_LABEL" 2>/dev/null || true
+/opt/homebrew/bin/adb kill-server 2>/dev/null || true
+launchctl bootstrap "gui/$UID_NUM" "$LAUNCH_DIR/$ADB_LABEL.plist"
+launchctl bootstrap "gui/$UID_NUM" "$LAUNCH_DIR/$AGENT_LABEL.plist"
+echo "Installed. Open $LOG_DIR/phone-mic.log if no mic appears."

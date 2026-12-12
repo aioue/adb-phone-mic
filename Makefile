@@ -3,7 +3,12 @@
 #   make             build everything into build/ (nothing outside build/ is touched)
 #   make install     drivers into /Library/Audio/Plug-Ins/HAL (sudo), the app into ~/Applications,
 #                    the LaunchAgents into ~/Library/LaunchAgents, then start them
+#                    (scripts/adb-phone-mic does the work, and the Homebrew formula uses it too)
 #   make uninstall   undo make install (keeps the logs and the support folder)
+#
+# Sources the build downloads can be supplied instead (the Homebrew formula does, as resources, so
+# its build needs no network): RNNOISE_TARBALL=<rnnoise-0.2.tar.gz> (still checked against the pinned
+# sha256) and BLACKHOLE_SRC=<BlackHole checkout at BLACKHOLE_REV>, used in place and not modified.
 #
 # Needs the Xcode Command Line Tools (swiftc, cc, clang, git, curl) and, at run time, scrcpy and adb
 # from Homebrew. Settings can be passed on the command line, e.g. `make SLOTS=2`.
@@ -39,11 +44,15 @@ RNNOISE_SHA256  := 90fce4b00b9ff24c08dbfe31b82ffd43bae383d85c5535676d28b0a2b11c0
 # ("Couldn't communicate with a helper application" in coreaudiod's log).
 BLACKHOLE_URL := https://github.com/ExistentialAudio/BlackHole.git
 BLACKHOLE_REV := 6008d295ff00c8b57412a23564619963f4ecbeac
+# Pre-fetched sources (see the header); empty means download into build/.
+RNNOISE_TARBALL ?=
+BLACKHOLE_SRC   ?=
 
 B        := build
 RN_DIR   := $(B)/rnnoise-$(RNNOISE_VERSION)
 RN_LIB   := $(RN_DIR)/build/librnnoise.a
-BH_DIR   := $(B)/BlackHole
+BH_DIR   := $(if $(BLACKHOLE_SRC),$(patsubst %/,%,$(BLACKHOLE_SRC)),$(B)/BlackHole)
+RN_TAR   := $(if $(RNNOISE_TARBALL),$(RNNOISE_TARBALL),$(B)/rnnoise-$(RNNOISE_VERSION).tar.gz)
 APP      := $(B)/$(APP_NAME).app
 DRIVERS  := $(foreach n,$(shell seq 1 $(SLOTS)),$(B)/drivers/built-$(n))
 TRAY     := $(wildcard resources/tray/*.png)
@@ -62,7 +71,9 @@ $(B)/rnnoise-$(RNNOISE_VERSION).tar.gz: | $(B)
 	curl -fsSL -o $@ "https://github.com/xiph/rnnoise/releases/download/v$(RNNOISE_VERSION)/rnnoise-$(RNNOISE_VERSION).tar.gz"
 	@echo "$(RNNOISE_SHA256)  $@" | shasum -a 256 -c - || { rm -f $@; echo "RNNoise tarball checksum mismatch" >&2; exit 1; }
 
-$(RN_DIR)/COPYING: $(B)/rnnoise-$(RNNOISE_VERSION).tar.gz
+# The checksum is checked here too, so a tarball passed in as RNNOISE_TARBALL is verified as well.
+$(RN_DIR)/COPYING: $(RN_TAR) | $(B)
+	@echo "$(RNNOISE_SHA256)  $<" | shasum -a 256 -c - || { echo "RNNoise tarball checksum mismatch" >&2; exit 1; }
 	/usr/bin/tar -xzf $< -C $(B)
 	@touch $@
 
@@ -92,22 +103,41 @@ $(B)/phone-mic: src/phone-mic-agent.swift src/rnnoise-bridge.h $(RN_LIB)
 # is not left at the lowest priority (why: the source's header). The linker's ad-hoc signature is
 # enough to load it into Homebrew's scrcpy (no hardened runtime, so no library validation); the
 # bundle signature seals it as a resource.
+# DYLIB_ID sets its install name. Homebrew rewrites a dylib's id to the file's final path under
+# opt/ after the install, which fails on this dylib (no header room) and would break the bundle
+# seal; a build that already carries that exact id, passed in by the formula, is left alone.
+# Nothing reads the id at run time: the agent loads the file by path.
+DYLIB_ID ?=
 $(B)/scrcpy-recorder-priority.dylib: src/scrcpy-recorder-priority.c | $(B)
-	/usr/bin/cc -O2 -dynamiclib -undefined dynamic_lookup -o $@ $<
+	/usr/bin/cc -O2 -dynamiclib -undefined dynamic_lookup $(if $(DYLIB_ID),-install_name "$(DYLIB_ID)") -o $@ $<
 
 # ---- drivers ----------------------------------------------------------------------------------
 
+ifeq ($(BLACKHOLE_SRC),)
 # Full clone: a shallow clone pinned to a commit is awkward to update, and the repo is small. https,
 # so no SSH key is needed.
 $(BH_DIR)/BlackHole/BlackHole.c: | $(B)
 	rm -rf $(BH_DIR)
 	git clone -q $(BLACKHOLE_URL) $(BH_DIR)
 	git -C $(BH_DIR) checkout -q $(BLACKHOLE_REV)
+else
+# A supplied checkout is used as it is; build-driver.sh copies BlackHole.c before patching it, so
+# the checkout is only read.
+$(BH_DIR)/BlackHole/BlackHole.c:
+	@test -f "$@" || { echo "BLACKHOLE_SRC has no BlackHole/BlackHole.c: $(BH_DIR)" >&2; exit 1; }
+endif
+# The driver must come from the commit the patches were tested on, supplied or cloned. Skipped when
+# the folder is not a git checkout (a plain copy of the source).
+$(B)/drivers/.rev-ok: $(BH_DIR)/BlackHole/BlackHole.c | $(B)
+	@if git -C "$(BH_DIR)" rev-parse HEAD >/dev/null 2>&1; then \
+		test "$$(git -C "$(BH_DIR)" rev-parse HEAD)" = "$(BLACKHOLE_REV)" || { echo "BlackHole checkout is not at $(BLACKHOLE_REV)" >&2; exit 1; }; \
+	fi
+	mkdir -p $(B)/drivers && touch $@
 
 # One build per slot N, giving build/drivers/PhoneMic<N>.driver. xcodebuild is not used: the script
 # patches BlackHole.c and compiles it with clang (both architectures), then signs the bundle ad hoc.
 # built-<N> is the stamp that records it.
-$(B)/drivers/built-%: driver/build-driver.sh $(BH_DIR)/BlackHole/BlackHole.c
+$(B)/drivers/built-%: driver/build-driver.sh $(BH_DIR)/BlackHole/BlackHole.c $(B)/drivers/.rev-ok
 	mkdir -p $(B)/drivers
 	driver/build-driver.sh $(BH_DIR) $(B)/drivers $*
 	touch $@
@@ -139,41 +169,15 @@ $(B)/app.stamp: $(B)/phone-mic $(B)/scrcpy-recorder-priority.dylib packaging/Inf
 
 # ---- install ----------------------------------------------------------------------------------
 
-# The agent's job runs `open -W`, so bootout stops only `open`; the app itself must be stopped too,
-# or the new binary would not start. SIGTERM makes it stop its scrcpy children (waiting up to 3 s)
-# and exit with the mics left shown, touching no CoreAudio; the next start adopts them. Never SIGKILL
-# it here and never hide the mics: that would end a recording from them.
-# The adb server job is started before the agent, which expects a server and does not start one.
-# `adb kill-server` first: a server some client forked holds port 5037, and the job could not bind
-# until it exits. Phones on adb drop for a moment; Phone Mic restarts their scrcpy.
+# scripts/adb-phone-mic holds the install steps and the reasons for them (the Homebrew formula
+# runs the same script). Here it copies the app into ~/Applications, so a rebuild does not change
+# the running app until the next make install.
 install: all
-	@echo "Installing drivers (sudo asks for your password)"
-	sudo scripts/install-drivers.sh "$(CURDIR)/$(B)/drivers" $(HAL_DIR) $(SLOTS)
-	-launchctl bootout gui/$(UID_NUM)/$(AGENT_LABEL)
-	-/usr/bin/pkill -TERM -x phone-mic
-	@for i in 1 2 3 4 5 6 7 8 9 10; do pgrep -x phone-mic >/dev/null || break; sleep 1; done
-	mkdir -p "$(APPS_DIR)" $(LAUNCH_DIR) "$(subst ~,$(HOME),$(LOG_DIR))" "$(subst ~,$(HOME),$(SUPPORT_DIR))"
-	rm -rf "$(INSTALL_APP)"
-	/usr/bin/ditto "$(APP)" "$(INSTALL_APP)"
-	/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$(INSTALL_APP)"
-	sed -e 's|@ADB_LABEL@|$(ADB_LABEL)|' -e 's|@LOG_DIR@|$(subst ~,$(HOME),$(LOG_DIR))|' \
-		packaging/adb-server.plist.in > $(LAUNCH_DIR)/$(ADB_LABEL).plist
-	sed -e 's|@AGENT_LABEL@|$(AGENT_LABEL)|' -e 's|@APP@|$(INSTALL_APP)|' -e 's|@LOG_DIR@|$(subst ~,$(HOME),$(LOG_DIR))|' \
-		packaging/agent.plist.in > $(LAUNCH_DIR)/$(AGENT_LABEL).plist
-	-launchctl bootout gui/$(UID_NUM)/$(ADB_LABEL)
-	-/opt/homebrew/bin/adb kill-server
-	launchctl bootstrap gui/$(UID_NUM) $(LAUNCH_DIR)/$(ADB_LABEL).plist
-	launchctl bootstrap gui/$(UID_NUM) $(LAUNCH_DIR)/$(AGENT_LABEL).plist
-	@echo "Installed. Open $(subst ~,$(HOME),$(LOG_DIR))/phone-mic.log if no mic appears."
+	scripts/adb-phone-mic setup --app "$(CURDIR)/$(APP)" --drivers "$(CURDIR)/$(B)/drivers" --copy-to "$(APPS_DIR)"
 
-# Leaves the log and support folders. Restarting coreaudiod is what unloads the drivers.
+# Leaves the log and support folders.
 uninstall:
-	-launchctl bootout gui/$(UID_NUM)/$(AGENT_LABEL)
-	-/usr/bin/pkill -TERM -x phone-mic
-	-launchctl bootout gui/$(UID_NUM)/$(ADB_LABEL)
-	rm -f $(LAUNCH_DIR)/$(AGENT_LABEL).plist $(LAUNCH_DIR)/$(ADB_LABEL).plist
-	rm -rf "$(INSTALL_APP)"
-	sudo sh -c 'rm -rf $(HAL_DIR)/PhoneMic[1-9].driver; killall -9 coreaudiod || true'
+	scripts/adb-phone-mic uninstall --app "$(CURDIR)/$(APP)" --copy-to "$(APPS_DIR)"
 
 clean:
 	rm -rf $(B)

@@ -27,6 +27,20 @@ Website: https://aioue.net/adb-phone-mic/
 
 ## Install
 
+### Homebrew
+
+```sh
+brew install aioue/tap/adb-phone-mic
+brew install --cask android-platform-tools   # adb: a cask cannot be a formula dependency
+adb-phone-mic setup
+```
+
+Homebrew builds the app and the drivers from source. `adb-phone-mic setup` then does what Homebrew cannot: it asks for sudo to install the drivers and restarts `coreaudiod` (audio drops for a moment), and starts the LaunchAgents. The agent runs the app from Homebrew's folder, so `brew upgrade adb-phone-mic` followed by `adb-phone-mic setup` again is all an update needs. Run `adb-phone-mic uninstall` before `brew uninstall adb-phone-mic`.
+
+The app is signed ad hoc, so after an upgrade macOS asks for its permissions again (see Signing).
+
+### From source
+
 ```sh
 brew install scrcpy
 brew install --cask android-platform-tools
@@ -36,15 +50,15 @@ make            # builds into build/ and touches nothing else
 make install    # asks for sudo to install the drivers
 ```
 
-`make` downloads RNNoise (checked against a pinned sha256) and BlackHole (a pinned commit, over https), and builds the app and the drivers into `build/`.
+`make` downloads RNNoise (checked against a pinned sha256) and BlackHole (a pinned commit, over https), and builds the app and the drivers into `build/`. To build offline, pass them in: `make RNNOISE_TARBALL=<rnnoise-0.2.tar.gz> BLACKHOLE_SRC=<BlackHole checkout at the pinned commit>`. The Homebrew formula does this.
 
-`make install` does this:
+`make install` runs `scripts/adb-phone-mic setup`, which does this:
 
 - Copies `PhoneMic<N>.driver` into `/Library/Audio/Plug-Ins/HAL` (needs sudo) and restarts `coreaudiod`. Audio drops for a moment.
-- Copies `Phone Mic.app` to `~/Applications`. On the Mac the app is called Phone Mic.
+- Copies `Phone Mic.app` to `~/Applications`. On the Mac the app is called Phone Mic. (With Homebrew the app is not copied: the agent runs it from the formula's folder.)
 - Writes two LaunchAgents to `~/Library/LaunchAgents` and starts them: `net.aioue.phonemic` (the app, at login) and `net.aioue.phonemic.adb-server` (the adb server). Starting the adb server job runs `adb kill-server` first, so phones on adb drop for a moment.
 
-`make uninstall` removes all of that. It keeps `~/Library/Logs/PhoneMic` and `~/Library/Application Support/PhoneMic`.
+`make uninstall` (or `adb-phone-mic uninstall`) removes all of that. It keeps `~/Library/Logs/PhoneMic` and `~/Library/Application Support/PhoneMic`.
 
 Settings go on the command line, for example `make SLOTS=2` or `make LOG_DIR=~/Library/Logs/Other`. See the top of the Makefile.
 
