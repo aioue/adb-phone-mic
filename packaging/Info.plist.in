@@ -21,7 +21,7 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.0</string>
+	<string>@VERSION@</string>
 	<!-- Bump when the icon changes: Notification Center kept showing the old icon after the
 	     2026-12-12 redesign, with LaunchServices already returning the new one and usernoted and
 	     iconservices restarted, so it appears to cache app icons per bundle version. -->

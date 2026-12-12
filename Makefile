@@ -14,6 +14,9 @@
 # from Homebrew. Settings can be passed on the command line, e.g. `make SLOTS=2`.
 
 APP_NAME     := Phone Mic
+# The app's version (CFBundleShortVersionString): the latest git tag, without its "v". The Homebrew
+# formula passes it, since a release tarball has no git history; 0.0.0 when neither is there.
+VERSION      ?= $(shell git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//')
 SLOTS        ?= 4
 # Ad hoc by default: every rebuild is then a new app to macOS privacy control. scripts/setup-signing.sh
 # makes a stable self-signed identity; pass its name or leaf hash here, and its keychain as KEYCHAIN.
@@ -161,6 +164,7 @@ $(B)/app.stamp: $(B)/phone-mic $(B)/scrcpy-recorder-priority.dylib packaging/Inf
 	cp $(RN_DIR)/COPYING "$(APP)/Contents/Resources/RNNoise-COPYING.txt"
 	sed -e 's|@SLOTS@|$(SLOTS)|' -e 's|@LOG_DIR@|$(LOG_DIR)|' -e 's|@SUPPORT_DIR@|$(SUPPORT_DIR)|' \
 		-e 's|@AGENT_LABEL@|$(AGENT_LABEL)|' -e 's|@ADB_LABEL@|$(ADB_LABEL)|' \
+		-e 's|@VERSION@|$(or $(VERSION),0.0.0)|' \
 		packaging/Info.plist.in > "$(APP)/Contents/Info.plist"
 	plutil -lint "$(APP)/Contents/Info.plist"
 	/usr/bin/codesign --force --sign "$(SIGN_IDENTITY)" $(if $(KEYCHAIN),--keychain "$(KEYCHAIN)") \
