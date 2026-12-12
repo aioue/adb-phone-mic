@@ -4,7 +4,7 @@ A macOS menu bar app that turns each Android phone connected through adb into it
 
 Website: https://aioue.net/adb-phone-mic/
 
-<!-- screenshots -->
+<img src="docs/img/menu.png" width="306" alt="The Phone Mic menu: three phone microphones, Pixel 8a over Wi-Fi live, Pixel 2XL over USB and over Wi-Fi muted">
 
 ## What it does
 
