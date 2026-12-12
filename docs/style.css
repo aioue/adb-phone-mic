@@ -34,7 +34,6 @@ code { font: 0.88em var(--mono); color: var(--cyan-ink); overflow-wrap: anywhere
 h1, h2, h3 { margin: 0; }
 p { margin: 0 0 1em; max-width: 64ch; }
 figure { margin: 0; }
-figcaption { font-size: 14px; color: var(--dim); margin-top: 12px; }
 
 .bar-in, .hero-in, .features-in, footer p {
   max-width: 1240px;
@@ -116,7 +115,6 @@ h1 {
   display: block; width: 306px; border-radius: 12px;
   box-shadow: 0 28px 70px rgb(0 0 0 / 0.55), 0 0 0 1px rgb(255 255 255 / 0.09);
 }
-.drop figcaption { text-align: right; }
 
 /* What it does: two boxes side by side, so the page stays one screen tall. */
 .features {
@@ -141,9 +139,6 @@ h1 {
 .box > :last-child { margin-bottom: 0; }
 
 
-.modes { list-style: none; padding: 0; margin: 0; }
-.modes { display: grid; gap: 12px; color: var(--soft); font-size: 16px; }
-.modes b { display: block; color: var(--cyan); font-size: 17px; margin-bottom: 2px; }
 
 
 footer { padding: 24px var(--gut); border-top: 1px solid var(--line); font-size: 14px; color: var(--dim); }

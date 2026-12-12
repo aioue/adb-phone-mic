@@ -42,7 +42,6 @@
     <div class="shots">
       <figure class="drop">
         <img src="img/menu.png" alt="The app's menu. Header: Phone Mic, 1 mic live. Three rows, each with a mute toggle: Pixel 8a over Wi-Fi, live, with a green toggle; Pixel 2XL over USB and Pixel 2XL over Wi-Fi, muted. Then Mute all, Sound Input settings, Open log and Quit." width="306" height="251">
-        <figcaption>Three phone microphones, one live.</figcaption>
       </figure>
     </div>
   </div>
@@ -53,17 +52,14 @@
     <h2 id="what" class="vh">What it does</h2>
     <div class="boxes">
       <article class="box">
-        <h3>One microphone per connection</h3>
-        <p>Each adb connection of a phone becomes a Mac input device named <code>&lt;phone&gt; USB</code> or <code>&lt;phone&gt; WIFI</code>, for example "Pixel 8a USB". A phone on both USB and Wi-Fi has two microphones, and you pick one.</p>
-        <p>They show up in macOS Sound settings, and in any app that picks a microphone. The audio comes from the phone through <a href="https://github.com/Genymobile/scrcpy">scrcpy</a> audio capture.</p>
+        <h3>Your phone becomes a microphone</h3>
+        <p>Connect an Android phone with a USB cable, or over Wi-Fi with wireless debugging. It shows up on your Mac as a microphone named after the phone, for example "Pixel 8a USB".</p>
+        <p>Choose it in any app that lets you pick a microphone, just like a headset. Connect more phones and each one gets its own microphone.</p>
       </article>
       <article class="box">
-        <h3>Noise modes</h3>
-        <ul class="modes">
-          <li><b>None</b>The plain microphone. The default.</li>
-          <li><b>Phone</b>Android's voice-communication source, with the phone's own echo cancellation, noise suppression and gain control.</li>
-          <li><b>RNNoise</b>Noise suppression run on the Mac, inside the app. It adds at most 10&nbsp;ms.</li>
-        </ul>
+        <h3>Background noise removed</h3>
+        <p>The app cleans up the sound on your Mac with <a href="https://github.com/xiph/rnnoise">RNNoise</a>, which filters out background noise and keeps your voice. It is on by default and adds at most 10&nbsp;ms of delay.</p>
+        <p>You can change this for each phone in the menu: use the phone's own noise and echo cancellation, the kind it uses for calls, or turn processing off.</p>
       </article>
     </div>
   </div>

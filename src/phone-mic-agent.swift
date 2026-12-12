@@ -1032,6 +1032,9 @@ enum NoiseMode: String, CaseIterable {
     /// Phone changes scrcpy's audio source, so a switch to or from it restarts scrcpy; None and
     /// RNNoise differ only in the Mac-side processing, which the reader thread switches live.
     var usesPhoneSource: Bool { self == .phone }
+    /// A phone with no saved choice gets RNNoise: it runs on the Mac, so it works the same on every
+    /// phone, and adds at most 10 ms.
+    static let defaultMode = NoiseMode.rnnoise
 }
 
 struct SlotInfo {
@@ -1697,7 +1700,7 @@ let statsEverySeconds = 60.0
 // value.
 let noiseModeKey = "noiseMode"
 func noiseMode(_ hw: String) -> NoiseMode {
-    (UserDefaults.standard.dictionary(forKey: noiseModeKey)?[hw] as? String).flatMap(NoiseMode.init) ?? .none
+    (UserDefaults.standard.dictionary(forKey: noiseModeKey)?[hw] as? String).flatMap(NoiseMode.init) ?? NoiseMode.defaultMode
 }
 /// Applies what the menu asked for. Called at the start of every iteration.
 func drainCommands() {
@@ -1751,7 +1754,7 @@ func buildSnapshot() -> Snapshot {
         let live = s.stream.map { $0.running && ($0.silentFor ?? .infinity) < liveWithinSeconds } ?? false
         return SlotInfo(n: s.n, name: s.micName ?? "", key: s.key, hw: s.hw, present: s.conn != nil, live: live,
                         muted: s.key.map(isMuted) ?? false,
-                        noise: s.hw.map(noiseMode) ?? .none, goneSince: s.goneSince)
+                        noise: s.hw.map(noiseMode) ?? NoiseMode.defaultMode, goneSince: s.goneSince)
     }
     snap.waiting = waitingMics.values.sorted { $0.name < $1.name }
     // Shown only once a condition has lasted showAfterSeconds, so an adb-server restart (a few seconds)

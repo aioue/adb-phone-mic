@@ -12,9 +12,9 @@ Website: https://aioue.net/adb-phone-mic/
 - The audio comes from the phone through [scrcpy](https://github.com/Genymobile/scrcpy) audio capture.
 - Every microphone starts muted. A muted microphone does not stream: no scrcpy runs for it. Mute is per phone and per transport, and the app remembers it.
 - Each phone has a noise mode:
-  - None: the plain microphone (the default).
+  - None: the plain microphone.
   - Phone: Android's `mic-voice-communication` source, which applies the phone's own echo cancellation, noise suppression and gain control.
-  - RNNoise: [RNNoise](https://github.com/xiph/rnnoise) noise suppression, run on the Mac inside the app. It is applied live and adds at most 10 ms.
+  - RNNoise: [RNNoise](https://github.com/xiph/rnnoise) noise suppression, run on the Mac inside the app (the default). It is applied live and adds at most 10 ms.
 - A notification says when a microphone appears, with an Unmute button. The menu bar icon shows idle, live, all muted, and needs attention (adb server down, a driver not loaded, or a phone waiting for a slot).
 
 ## Requirements
