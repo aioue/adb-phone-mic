@@ -21,8 +21,8 @@ Website: https://aioue.net/adb-phone-mic/
 
 - An Apple silicon Mac. macOS 26 or later: the binary is built for the macOS version of the machine that builds it, and only macOS 26.7.3 has been tested.
 - Xcode Command Line Tools (`swiftc`, `cc`, `clang`, `git`, `curl`). Xcode itself is needed only to rebuild the icons.
-- [Homebrew](https://brew.sh) `scrcpy` and `adb` (Android platform-tools). The app and its adb job expect them in `/opt/homebrew/bin`. Tested with scrcpy 5.0.1.
-- Android 11 or newer on the phone. scrcpy's [audio documentation](https://github.com/Genymobile/scrcpy/blob/v5.0.1/doc/audio.md) says audio forwarding needs Android 11 or higher, and on Android 11 the screen must be unlocked when scrcpy starts. This has not been checked for every phone: only the author's phones have been tried.
+- [Homebrew](https://brew.sh) `scrcpy` and `adb` (Android platform-tools). The app and its adb job expect them in `/opt/homebrew/bin`. scrcpy 5.1 or later: tested with 5.1. scrcpy 5.0.1 also works, but its start-up race (see How it works) can crash it, and each crash costs a 10 s retry.
+- Android 11 or newer on the phone. scrcpy's [audio documentation](https://github.com/Genymobile/scrcpy/blob/v5.1/doc/audio.md) says audio forwarding needs Android 11 or higher, and on Android 11 the screen must be unlocked when scrcpy starts. This has not been checked for every phone: only the author's phones have been tried.
 - USB debugging on the phone, or wireless debugging paired once with `adb pair`.
 
 ## Install
@@ -98,11 +98,11 @@ Quit unloads the LaunchAgent, so the app stays quit until the next login. The mi
 - Buffer. The buffer holds 100 ms before it plays. scrcpy writes every 20 ms or so, but the phones pause: up to 81 ms over USB and about 170 ms over Wi-Fi were measured on the author's phones, and 60 ms gave 1 to 3 dropouts a minute. When the buffer runs dry, only the missing audio is silence and later audio plays late, so the buffer grows to cover the next pause. Above 400 ms it drops back to 100 ms, so latency cannot creep (the phones' clocks ran about 200 ppm fast).
 - No App Nap. A napped app's readers paused for up to 400 ms.
 - scrcpy recorder priority. scrcpy lowers the thread that writes the FIFO to the lowest priority. When the Mac was busy, every stream then paused 100 to 300 ms at once. The app loads `scrcpy-recorder-priority.dylib` into scrcpy only, which keeps that thread at normal priority. See the header of `src/scrcpy-recorder-priority.c`.
-- A scrcpy that delivers nothing for 20 s is restarted. scrcpy 5.0.1 has a start-up race that can crash it, so one that dies by a signal before any audio is retried after 1.5 s instead of 10 s.
+- A scrcpy that delivers nothing for 20 s is restarted, and one that exits is restarted after 10 s. Since scrcpy 5.1 the phone also ends the stream when a send to the Mac blocks for 10 s (a half-open USB or Wi-Fi link). scrcpy 5.0.1 had a start-up race that could crash it ([#7181](https://github.com/Genymobile/scrcpy/issues/7181)), which the app used to retry after 1.5 s. 5.1 fixes it: two streams started at once from one phone, with the Mac busy, crashed 6 times in 17 starts with 5.0.1 and 0 times in 40 with 5.1.
 - The adb server runs as its own LaunchAgent. Without it, whichever client finds no server forks one, which then belongs to that client and dies with it. The app and its scrcpy children set `ADB_SERVER_SOCKET=tcp:127.0.0.1:5037`, so adb fails instead of forking a server of its own when the job is down. The reasons are in `packaging/adb-server.plist.in` and `src/phone-mic-agent.swift`.
 - The log is `~/Library/Logs/PhoneMic/phone-mic.log`. The app writes and rotates it: daily, or at 10 MB, keeping three files. Every minute it logs each streaming slot's underruns, trims and longest pause.
 
-Design notes. There is no Rust or other native capture feeder: Android capture runs as Java through `app_process`, and the dropouts were Mac-side scheduling in scrcpy's client, not the language. A possible later change is to have the app launch the scrcpy server jar itself and read its packets from a socket, which would drop scrcpy's client, the FIFO, the WAV parser, the priority library and the start-up retry. If you change the streaming, measure it against a load test (8 busy threads, 2 s every 6 s) as the priority library was.
+Design notes. There is no Rust or other native capture feeder: Android capture runs as Java through `app_process`, and the dropouts were Mac-side scheduling in scrcpy's client, not the language. A possible later change is to have the app launch the scrcpy server jar itself and read its packets from a socket, which would drop scrcpy's client, the FIFO, the WAV parser and the priority library. If you change the streaming, measure it against a load test (8 busy threads, 2 s every 6 s) as the priority library was.
 
 ## Troubleshooting
 

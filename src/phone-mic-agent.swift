@@ -132,15 +132,21 @@ let pollSeconds = 3.0
 // 5 s timeout blocking the poll thread, every 3 s. A changed ip:port (Wireless debugging picks a new
 // port per toggle) is tried at once.
 let connectRetrySeconds = 20.0
-// A first retry soon after a scrcpy that crashed in its start-up race (see Slot.fastRetry; scrcpy
-// issue #7181); later
-// retries wait restartBackoffSeconds.
-let crashRetrySeconds = 1.5
 // Between restarts of a scrcpy that exited (phone asleep, adb hiccup), so a phone that refuses the
 // capture is not hammered every poll.
+// scrcpy 5.0.1 could also crash (SIGSEGV) in a start-up race: when the phone answered before the
+// recorder thread had allocated its output context, the demuxer thread added the audio stream to a
+// NULL context (avformat_new_stream from sc_recorder_audio_packet_sink_open; 2 of 3 agent restarts
+// with a warm phone, 2026-12-07; https://github.com/Genymobile/scrcpy/issues/7181). Nothing had
+// streamed yet, so the agent retried such a crash after 1.5 s instead. scrcpy 5.1 opens the recorder's output before the demuxers start (PR #7180,
+// commit c5048670df), so that retry is gone: two scrcpy started at once on one phone over Wi-Fi,
+// with 8 busy threads, crashed 6 times in 17 starts with 5.0.1 and 0 times in 40 with 5.1
+// (2026-12-12). With 5.0.1 a crash now waits this long.
 let restartBackoffSeconds = 10.0
 // A running scrcpy that has delivered no audio this long is restarted. Normal delivery is every
-// ~20 ms and Wi-Fi's first audio took 3.4 s, so 20 s is clearly stuck.
+// ~20 ms and Wi-Fi's first audio took 3.4 s, so 20 s is clearly stuck. Since scrcpy 5.1 the phone's
+// side also gives up when a send to the Mac blocks for 10 s (a half-open USB or Wi-Fi link) and
+// scrcpy exits, which the backoff above handles; this still covers a capture that stalls on the phone.
 let stalledAfterSeconds = 20.0
 // How long a vanished connection keeps its mic. Long enough for a USB re-plug, a cable glitch or a
 // Wi-Fi reconnect, without a dead phone lingering for long.
@@ -775,7 +781,9 @@ final class Streamer {
         // once as it would for a plain file. A blocking open let scrcpy 5.0.1 crash: its demuxer
         // added the audio stream before the recorder had its output open (SIGSEGV in
         // avformat_new_stream from sc_recorder_audio_packet_sink_open, both streams at one agent
-        // start, 2026-12-07 07:14). Read-write means read() never sees end of file, so the reader
+        // start, 2026-12-07 07:14). scrcpy 5.1 opens the FIFO on its main thread before it starts
+        // the demuxers, so an open that blocked there would stall scrcpy's start; opening it here
+        // first still avoids that. Read-write means read() never sees end of file, so the reader
         // polls with a timeout and stops on `stopping`.
         fd = open(fifo.path, O_RDWR | O_NONBLOCK)
         guard fd >= 0 else { log("\(label): cannot open the FIFO (\(errno))"); unlink(fifo.path); return false }
@@ -967,28 +975,11 @@ final class Slot {
     var goneSince: Date?  // when the connection went away, or the agent found the box shown at start
     var stream: Streamer?
     var lastStart = Date.distantPast
-    // scrcpy 5.0.1 can crash (SIGSEGV) in its own start-up: the recorder thread allocates the output
-    // context while the demuxer thread, once the phone answers fast, adds the audio stream to it (a
-    // NULL context in avformat_new_stream from sc_recorder_audio_packet_sink_open; the crash reports
-    // show the recorder thread still in pthread_setschedparam). An upstream race the agent cannot
-    // prevent, which only shows when the phone connects faster than that thread starts (an agent
-    // restart with a warm phone: 2 of 3 starts, 2026-12-07). Nothing was streamed yet, so a retry a
-    // moment later is safe and usually wins: fastRetry asks for one such retry (retriedFast stops a
-    // second one in a row).
-    // Upstream: https://github.com/Genymobile/scrcpy/issues/7181, fixed on dev by PR #7180 (commit
-    // c5048670df, "Fix recorder race on startup": the output file is opened before the recorder
-    // thread starts) but in no release as of 5.0.1. Kept as a stopgap rather than patching the
-    // Homebrew formula. Remove fastRetry/retriedFast/crashRetrySeconds once Homebrew's scrcpy
-    // includes that commit; the fix then opens the FIFO on scrcpy's main thread, which is fine
-    // because Streamer opens the reader end first.
-    var fastRetry = false, retriedFast = false
     init(n: Int) { self.n = n }
 
     func startStream(noise: NoiseMode) {
         guard let c = conn else { return }
         lastStart = Date()
-        retriedFast = fastRetry
-        fastRetry = false
         let s = Streamer(slot: n, conn: c, feedUID: feedUID, noise: noise)
         guard s.start() else { return }
         stream = s
@@ -1903,12 +1894,13 @@ func pollOnce() {
             if st.running {
                 log("slot \(s.n): no audio from \(c.serial) for \(Int(silent)) s; restarting scrcpy")
             } else {
-                log("slot \(s.n): scrcpy for \(c.serial) exited (\(st.process.terminationStatus))")
-                s.fastRetry = st.process.terminationReason == .uncaughtSignal && st.silentFor == nil && !s.retriedFast
+                // terminationStatus is the exit code, or the signal number for a crash.
+                let how = st.process.terminationReason == .uncaughtSignal ? "signal " : ""
+                log("slot \(s.n): scrcpy for \(c.serial) exited (\(how)\(st.process.terminationStatus))")
             }
             s.stopStream()
         }
-        if Date().timeIntervalSince(s.lastStart) >= (s.fastRetry ? crashRetrySeconds : restartBackoffSeconds) {
+        if Date().timeIntervalSince(s.lastStart) >= restartBackoffSeconds {
             s.startStream(noise: noiseMode(c.hw))
         }
     }
