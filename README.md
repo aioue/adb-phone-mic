@@ -83,7 +83,7 @@ macOS asks for these as they come up. They have been seen on the author's Mac, n
 
 ## Using it
 
-Open the menu bar icon. Each microphone has a row with a round mute toggle. A row's submenu sets the noise mode and copies the phone's serial. Other items: Mute all (Unmute all when every microphone is muted), Sound Input settings, Open log (click to open the log; its submenu has Clear logs), and Quit.
+Open the menu bar icon. The top row shows the state, with the app's version at the right. Each microphone has a row with a round mute toggle. A row's submenu sets the noise mode and copies the phone's serial. Other items: Mute all (Unmute all when every microphone is muted), Sound Input settings, Open log (click to open the log; its submenu has Clear logs), and Quit.
 
 Quit unloads the LaunchAgent, so the app stays quit until the next login. The microphones stay listed, silent. Opening the app starts it again.
 

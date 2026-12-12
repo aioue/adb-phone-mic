@@ -1463,6 +1463,57 @@ final class MuteToggle: NSButton {
     }
 }
 
+/// The menu's first row: "Phone Mic — <summary>" in a disabled item's grey, and the app's version in
+/// small grey text at the right edge. A custom view, because a menu item's own title cannot
+/// right-align part of itself: the menu's width is set by its widest row, and the view takes that
+/// width through its autoresizing mask.
+final class MenuHeaderView: NSView {
+    static let height: CGFloat = 22
+    let label = NSTextField(labelWithString: ""), versionLabel = NSTextField(labelWithString: "")
+
+    init(title: String, version: String?) {
+        let font = NSFont.menuFont(ofSize: 0), small = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
+        versionLabel.font = small
+        versionLabel.textColor = .tertiaryLabelColor
+        versionLabel.stringValue = version.map { "v\($0)" } ?? ""
+        versionLabel.sizeToFit()
+        let vw = versionLabel.frame.width
+        // Wide enough for the longest summary seen at build time; the menu widens to its widest row.
+        let tw = ceil(NSAttributedString(string: title, attributes: [.font: font]).size().width)
+        let h = Self.height
+        // 14 matches the left edge of the other rows' content (MicRowView's toggle); 12 at the right.
+        let w = 14 + tw + 4 + (vw > 0 ? 16 + vw : 0) + 12
+        super.init(frame: NSRect(x: 0, y: 0, width: w, height: h))
+        autoresizingMask = [.width]
+        label.font = font
+        label.textColor = .disabledControlTextColor
+        label.lineBreakMode = .byTruncatingTail
+        label.stringValue = title
+        label.sizeToFit()
+        let lh = label.frame.height
+        label.frame = NSRect(x: 14, y: floor((h - lh) / 2), width: w - 14 - 12 - (vw > 0 ? 16 + vw : 0), height: lh)
+        label.autoresizingMask = [.width]
+        addSubview(label)
+        if vw > 0 {
+            // Both fields are sized to fit, so each baseline sits its font's descender above the field's
+            // bottom: this puts the version's baseline on the title's.
+            versionLabel.frame = NSRect(x: w - 12 - vw, y: label.frame.minY - font.descender + small.descender,
+                                        width: vw, height: versionLabel.frame.height)
+            versionLabel.autoresizingMask = [.minXMargin]
+            addSubview(versionLabel)
+        }
+        setAccessibilityElement(true)
+        setAccessibilityRole(.staticText)
+        update(title)
+    }
+    required init?(coder: NSCoder) { nil }
+
+    func update(_ title: String) {
+        label.stringValue = title
+        setAccessibilityLabel(versionLabel.stringValue.isEmpty ? title : "\(title), \(versionLabel.stringValue)")
+    }
+}
+
 /// A mic's menu row as a custom view, so a click on the row or its toggle mutes or unmutes in place:
 /// the toggle, then the name and status, then a chevron. Its submenu (set on the item) still opens on hover; a custom view
 /// gets no arrow or highlight from AppKit, so the view draws both. A click flips the row at once and
@@ -1634,7 +1685,7 @@ final class MenuBarController: NSObject, NSMenuDelegate, UNUserNotificationCente
     // While the menu is open, apply() refreshes these in place: a row's toggle keeps the menu open, so
     // the header and Mute all / Unmute all must follow the next snapshot.
     var menuOpen = false
-    var headerItem: NSMenuItem?, allItem: NSMenuItem?
+    var headerItem: NSMenuItem?, headerView: MenuHeaderView?, allItem: NSMenuItem?
     var rowViews: [String: MicRowView] = [:]  // by Connection.key
 
     override init() {
@@ -1678,7 +1729,9 @@ final class MenuBarController: NSObject, NSMenuDelegate, UNUserNotificationCente
     /// would drop the hovered item and any open submenu). Mics that appeared or left since it opened
     /// show on the next open.
     func refreshOpenMenu(_ s: Snapshot) {
-        headerItem?.title = "Phone Mic \u{2014} \(s.summary)"
+        let title = "Phone Mic \u{2014} \(s.summary)"
+        headerItem?.title = title
+        headerView?.update(title)
         if let a = allItem { setAllItem(a, s) }
         for p in s.slots { if let k = p.key { rowViews[k]?.update(MicRowState(p)) } }
     }
@@ -1707,7 +1760,10 @@ final class MenuBarController: NSObject, NSMenuDelegate, UNUserNotificationCente
         }
         rowViews = [:]
         let header = plain("Phone Mic \u{2014} \(s.summary)")
+        let hv = MenuHeaderView(title: header.title, version: plistString("CFBundleShortVersionString"))
+        header.view = hv
         headerItem = header
+        headerView = hv
         menu.addItem(header)
         for g in s.problems { menu.addItem(plain(g, "exclamationmark.triangle")) }
         if !s.slots.isEmpty || !s.waiting.isEmpty { menu.addItem(.separator()) }
