@@ -55,6 +55,8 @@ hung it (the script's comments say why).
 - Licence: BlackHole's source is GPL-3.0, so each built driver is GPL-3.0 too. Its corresponding source
   is the pinned BlackHole commit plus `driver/build-driver.sh` in this repo. BlackHole's copyright
   notice stays in the source the script compiles.
+- `driver/build-driver.sh` itself is GPL-3.0 (full text in `driver/LICENSE-GPL-3.0`), not MIT like the
+  rest of this repo: its patches carry fragments of BlackHole's source.
 - No driver binaries are distributed in this repo. They are built on your machine by `make`.
 - The app does not link or include the driver. It talks to it through Core Audio, as any app talks to an
   audio device. The app and the driver are separate works.

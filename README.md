@@ -2,7 +2,7 @@
 
 A macOS menu bar app that turns each Android phone connected through adb into its own microphone on the Mac.
 
-Website: https://aioue.github.io/adb-phone-mic/
+Website: https://aioue.net/adb-phone-mic/
 
 <!-- screenshots -->
 
@@ -19,7 +19,7 @@ Website: https://aioue.github.io/adb-phone-mic/
 
 ## Requirements
 
-- An Apple silicon Mac. Built and run so far on macOS 26.7.3 only. The app's `Info.plist` declares macOS 13 as the minimum, but the binary is built for the macOS version of the machine that builds it (26.0 here, from `otool`), and nothing older has been tested.
+- An Apple silicon Mac. macOS 26 or later: the binary is built for the macOS version of the machine that builds it, and only macOS 26.7.3 has been tested.
 - Xcode Command Line Tools (`swiftc`, `cc`, `clang`, `git`, `curl`). Xcode itself is needed only to rebuild the icons.
 - [Homebrew](https://brew.sh) `scrcpy` and `adb` (Android platform-tools). The app and its adb job expect them in `/opt/homebrew/bin`. Tested with scrcpy 5.0.1.
 - Android 11 or newer on the phone. scrcpy's [audio documentation](https://github.com/Genymobile/scrcpy/blob/v5.0.1/doc/audio.md) says audio forwarding needs Android 11 or higher, and on Android 11 the screen must be unlocked when scrcpy starts. This has not been checked for every phone: only the author's phones have been tried.
@@ -30,7 +30,7 @@ Website: https://aioue.github.io/adb-phone-mic/
 ```sh
 brew install scrcpy
 brew install --cask android-platform-tools
-git clone git@github.com:aioue/adb-phone-mic.git
+git clone https://github.com/aioue/adb-phone-mic.git
 cd adb-phone-mic
 make            # builds into build/ and touches nothing else
 make install    # asks for sudo to install the drivers
@@ -69,7 +69,7 @@ macOS asks for these as they come up. They have been seen on the author's Mac, n
 
 ## Using it
 
-Open the menu bar icon. Each microphone has a row with a round mute toggle. A row's submenu sets the noise mode and copies the phone's serial. Other items: Mute all, Sound Input settings, Open log (click to open the log; its submenu has Clear logs), and Quit.
+Open the menu bar icon. Each microphone has a row with a round mute toggle. A row's submenu sets the noise mode and copies the phone's serial. Other items: Mute all (Unmute all when every microphone is muted), Sound Input settings, Open log (click to open the log; its submenu has Clear logs), and Quit.
 
 Quit unloads the LaunchAgent, so the app stays quit until the next login. The microphones stay listed, silent. Opening the app starts it again.
 
@@ -98,6 +98,7 @@ Design notes. There is no Rust or other native capture feeder: Android capture r
 - All audio stops answering: `coreaudiod` can hang. A plain `killall coreaudiod` was ignored when it did; `sudo killall -9 coreaudiod` recovered it. The driver is patched to avoid the hangs seen so far (see `driver/build-driver.sh`).
 - Wireless phone not found: pair it once with `adb pair`. The app then connects to phones that advertise wireless debugging.
 - A sample notification per connected microphone: `kill -USR1 <pid of phone-mic>`.
+- Open the menu without clicking the menu bar icon (for a full menu bar, or a screenshot): `kill -USR2 <pid of phone-mic>`. Escape closes it.
 
 ## Layout
 
@@ -109,4 +110,4 @@ Design notes. There is no Rust or other native capture feeder: Android capture r
 
 ## Licence
 
-MIT, see `LICENSE`. Third-party software and licences, including the GPL-3.0 drivers that `make` builds from BlackHole, are in `THIRD_PARTY_NOTICES.md`.
+MIT, see `LICENSE`, except `driver/build-driver.sh`, which is GPL-3.0 (`driver/LICENSE-GPL-3.0`) because its patches carry BlackHole source. Third-party software and licences, including the GPL-3.0 drivers that `make` builds from BlackHole, are in `THIRD_PARTY_NOTICES.md`.

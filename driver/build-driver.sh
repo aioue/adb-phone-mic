@@ -1,4 +1,7 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-only
+# Licence: GPL-3.0 (driver/LICENSE-GPL-3.0), unlike the rest of this repo (MIT): the patches below
+# carry fragments of BlackHole's GPL-3.0 source, so this script is a modification of it.
 # Builds PhoneMic<slot>.driver, a copy of the BlackHole virtual audio driver
 # (https://github.com/ExistentialAudio/BlackHole, GPL-3.0) for Phone Mic. One driver per slot, so
 # each connected phone is its own microphone; each copy has its own names, UIDs and factory UUID.
