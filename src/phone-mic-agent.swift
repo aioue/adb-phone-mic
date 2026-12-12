@@ -76,7 +76,7 @@ func plistPath(_ key: String, _ fallback: String) -> String {
 }
 /// Logs: phone-mic.log (this agent) and adb-server.log (the adb server job) live here.
 let logDir = plistPath("PhoneMicLogDir", "~/Library/Logs/PhoneMic")
-/// The single-instance lock file, and the USB drop logger's off flag, live here.
+/// The single-instance lock file, and the USB drop logger's on flag, live here.
 let supportDir = plistPath("PhoneMicSupportDir", "~/Library/Application Support/PhoneMic")
 /// LaunchAgent label of this app's own job.
 let agentLabel = plistString("PhoneMicAgentLabel") ?? "net.aioue.phonemic"
@@ -1390,8 +1390,8 @@ final class ActionRowView: NSView {
     }
 }
 
-// The optional USB drop logger's off switch: the logger script reads this flag at start.
-let usbLoggerOffFlag = supportDir + "/usb-drop-logger.off"
+// The optional USB drop logger's on switch, off by default: the logger script reads this flag at start.
+let usbLoggerOnFlag = supportDir + "/usb-drop-logger.on"
 
 /// Empties every log in logDir and deletes the rotated copies. Truncated, not
 /// deleted: the running jobs (this agent, the USB drop logger, the adb server through launchd) hold
@@ -1515,7 +1515,7 @@ final class MenuBarController: NSObject, NSMenuDelegate, UNUserNotificationCente
         var logItems: [NSMenuItem] = []
         if usbLoggerLabel != nil {
             let usb = action("Enhanced USB drop logging", #selector(toggleUSBLogging))
-            usb.state = FileManager.default.fileExists(atPath: usbLoggerOffFlag) ? .off : .on
+            usb.state = FileManager.default.fileExists(atPath: usbLoggerOnFlag) ? .on : .off
             usb.toolTip = "Streams USB, disk and sleep events to usb-drop-logger.log, to explain an external drive dropping out"
             logItems += [usb, .separator()]
         }
@@ -1600,9 +1600,9 @@ final class MenuBarController: NSObject, NSMenuDelegate, UNUserNotificationCente
     }
     @objc func toggleUSBLogging() {
         let fm = FileManager.default
-        let turnOn = fm.fileExists(atPath: usbLoggerOffFlag)
-        if turnOn { try? fm.removeItem(atPath: usbLoggerOffFlag) }
-        else { fm.createFile(atPath: usbLoggerOffFlag, contents: nil) }
+        let turnOn = !fm.fileExists(atPath: usbLoggerOnFlag)
+        if turnOn { fm.createFile(atPath: usbLoggerOnFlag, contents: nil) }
+        else { try? fm.removeItem(atPath: usbLoggerOnFlag) }
         log("enhanced USB drop logging turned \(turnOn ? "on" : "off") from the menu")
         // The job reads the flag at start; -k restarts it now (off: it then only sleeps).
         guard let label = usbLoggerLabel else { return }
