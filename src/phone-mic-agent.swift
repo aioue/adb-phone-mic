@@ -584,7 +584,7 @@ final class Ring {
     let capacity: Int          // frames
     let buf: UnsafeMutablePointer<Int16>
     let head = Atomic<Int>(0)  // frames written, ever (producer)
-    let tail = Atomic<Int>(0)  // frames read, ever (consumer)
+    let tail = Atomic<Int>(0)  // frames released, ever (consumer): read, less the kernel's history
     let underruns = Atomic<Int>(0)
     let trims = Atomic<Int>(0)
     var primed = false         // consumer only: set once prefill has built up after the start
@@ -594,31 +594,132 @@ final class Ring {
     // readers saw up to ~130 ms on both at once. With 60 ms the agent logged 1-3 dropouts a minute
     // per mic; 100 ms rides out most pauses. When the buffer runs dry anyway, only the missing frames are silence: the audio
     // is not re-buffered (that would add 100 ms more silence), and what arrives late plays late, so
-    // the buffer grows by the length of the pause and rides out the next one like it.
+    // the buffer grows by the length of the pause and rides out the next one like it. That growth
+    // lasts while the drift correction (below) remembers the pause, 4-5 minutes; then it plays out.
     let prefill = sampleRate * 100 / 1000
-    // Above 400 ms (a burst after a long stall, or the phone's clock running fast: both phones
-    // delivered about 48,010 frames/s, ~200 ppm fast, so ~10 frames/s accumulate) the oldest audio is
-    // dropped back to the cushion below, so latency cannot creep up over a long session. Well above
-    // prefill so the bunches after a Wi-Fi pause are played, not dropped.
+    // Above 400 ms (a burst after a long stall) the oldest audio is dropped back to the cushion
+    // below. A safety net now: the drift correction holds the fill near its target, so the phone's
+    // clock no longer takes it this high. Before that correction, both phones delivered about 48,010
+    // frames/s (~200 ppm fast, so ~10 frames/s accumulate), the fill reached 400 ms in about 25
+    // minutes, and the trim dropped up to ~300 ms at once, an audible skip (the Pixel 8a over Wi-Fi
+    // trimmed 21 minutes into a stream with no underruns, 2026-12-12). Well above prefill so the
+    // bunches after a Wi-Fi pause are played, not dropped.
     let maxFill = sampleRate * 400 / 1000
-    // How much a trim keeps: the longest pause between reads in the last 30-60 s (set by the reader),
-    // at least prefill and at most maxFill less 50 ms. Trimming to prefill threw away the cushion a
+    // How much a trim keeps (and, as its longest over a few minutes, the drift correction's target):
+    // the longest pause between reads in the last 30-60 s (set by the reader), at least prefill and
+    // at most maxFill less 50 ms. Trimming to prefill threw away the cushion a
     // jittery link had built up: the Pixel 2 XL on Wi-Fi stalls ~220 ms about every 1.3 s (its ping
     // shows the same, with one stream or three, so it is the phone's Wi-Fi, not the capture), and after
     // each trim the next stall ran the ring dry. Replaying recorded arrival traces (2026-12-07):
     // 25.7 -> 3.5 short callbacks a minute for that phone alone, 65 -> 25.5 with three captures. In
     // the agent its mic went from 33 to 14.5 short callbacks a minute at the same trim rate (~1.3 a
     // minute). USB and the Pixel 8a over Wi-Fi never trimmed, so their latency is unchanged. A link
-    // that pauses little still trims back to prefill, so a clock-drift trim on USB keeps no extra
-    // latency.
+    // that pauses little aims at prefill, so on USB the correction holds the latency near 100 ms.
     let cushion = Atomic<Int>(0)  // frames
     let maxTrimTarget = sampleRate * 350 / 1000
+
+    // ---- clock-drift correction ----
+    // pull() plays slightly faster or slower than 48 kHz so the fill stays near a target instead of
+    // creeping up with the phone's clock. It resamples: the read position has a fraction (`frac`)
+    // and moves 1 + ppm/1e6 frames per output frame, and each output sample is interpolated from the
+    // frames around it with a windowed-sinc kernel (below). With the read position on a whole frame
+    // and a rate of 0, every frame plays as it is, bit for bit, as before the correction.
+    // The rate is set once a window from the median of that window's fills (one per callback), not
+    // from the instantaneous fill: the fill is a sawtooth (21 ms arrivals), and a stall pulls it down
+    // until the burst after it refills it. The median ignores stalls that cover under half the window.
+    // A windowed minimum counts every stall as missing buffer: with the Pixel 2 XL's 220 ms stall
+    // every 1.3 s it never sees the steady level and pushes the fill up by the stall (simulated with
+    // the Ring itself, 2026-12-12: 19-29 trims an hour on that pattern, none with the median).
+    // Outside the margin the rate is proportional to the error beyond it; inside, it is 0.
+    // Window: 2 s, about 190 callbacks of 512 frames and 94 arrivals. Short against the loop's time
+    // constant (1000 / 40 ppm per ms = 25 s), so the correction lags little.
+    let driftWindow = sampleRate * 2
+    // Target: the longest cushion of the last 4-5 minutes (one bucket a minute), at least prefill and
+    // at most maxTrimTarget. A longer memory than the trim's, for the reason the trim keeps a cushion:
+    // a link that paused long will again. With the cushion itself (30-60 s) the correction played out
+    // the growth an underrun had left before the next long pause, and Wi-Fi had more dropouts than
+    // without the correction. Simulated, Wi-Fi pauses like the Pixel 8a's and a phone 200 ppm fast
+    // (2026-12-12): 1.8 short callbacks a minute with the cushion, 0.37 with 5 minutes, 0.52 with
+    // no correction, at mean fills of 202, 250 and 290 ms.
+    let heldMinutes = 5
+    // Margin: +-10 ms. The fill is sampled once a callback (10.7 ms) against 21 ms arrivals, so a
+    // window's median can sit anywhere within about +-5 ms of the sawtooth's middle, wandering as
+    // the two clocks beat; the margin keeps that from steering the rate.
+    let driftMargin = sampleRate * 10 / 1000
+    // Gain: 40 ppm per ms of error beyond the margin. The rate reaches its limit 25 ms past the
+    // margin, and a phone 200 ppm fast settles 5 ms past it (15 ms above the target).
+    let driftGain = 40.0 * 1000 / Double(sampleRate)  // ppm per frame
+    // Limit: +-1000 ppm (0.1 %), five times the phones' measured 200 ppm. Against a phone 200 ppm
+    // fast it plays out 100 ms above the target in about 2 minutes, and the most a trim leaves
+    // (350 ms less prefill) in about 5. A 1 kHz tone moves by at most 1 Hz.
+    let maxDriftPPM = 1000.0
+    // Kernel: a Kaiser-windowed sinc (beta 8), 32 frames wide, tabulated at 256 fractions and
+    // interpolated linearly between them. Simulated at 200 ppm (2026-12-12), its error against an
+    // ideal band-limited resampler was -87 to -95 dBFS for -6 dBFS tones from 1 to 20 kHz and
+    // -101 dBFS for speech, about 16-bit rounding (-101 dBFS); linear interpolation left -65 dBFS at
+    // 1 kHz and -25.5 at 10 kHz, a 4-point cubic -97 and -36. Its zeros fall on whole frames, so at a
+    // fraction of 0 it is a single 1 and the frame plays unchanged. Half its width (16 frames,
+    // 0.33 ms) is held back from the producer as history: `tail` trails the read position by it.
+    let taps = 32
+    let phases = 256
+    let kernelBeta = 8.0
+    let msFrames = sampleRate / 1000
+    let histBins: Int
+    let kernel: UnsafeMutablePointer<Float>  // (phases + 1) rows of `taps`
+    // Consumer only (the real-time thread).
+    var readPos = 0                          // frames read, ever
+    var frac = 0.0                           // read position past readPos, in frames: 0 <= frac < 1
+    var ppm = 0.0                            // the correction now: + plays faster
+    var ppmGoal = 0.0                        // what the last window asked for; ppm moves to it
+    let coef: UnsafeMutablePointer<Float>    // one output frame's kernel
+    let index: UnsafeMutablePointer<Int>     // and where in buf its frames are
+    let hist: UnsafeMutablePointer<Int32>    // this window's fills, one per callback, in 1 ms bins
+    var winFrames = 0, winCount = 0, winSum = 0, winMin = Int.max, winMax = 0
+    let held: UnsafeMutablePointer<Int>      // longest cushion in each of the last heldMinutes minutes
+    var heldBucket = 0, heldWindows = 0
+    // For the stats line, set at the end of each window: the rate and target now, and the fill since
+    // the poll thread last took it (it swaps the fill figures back to these starting values).
+    let ratePPM = Atomic<Int>(0)
+    let targetFill = Atomic<Int>(0)  // frames
+    let fillMin = Atomic<Int>(Int.max), fillMax = Atomic<Int>(0)  // frames
+    let fillSum = Atomic<Int>(0), fillCount = Atomic<Int>(0)      // frames, callbacks
 
     init(seconds: Int = 1) {
         capacity = sampleRate * seconds
         buf = .allocate(capacity: capacity * channels)
+        histBins = capacity / msFrames + 1
+        hist = .allocate(capacity: histBins)
+        hist.initialize(repeating: 0, count: histBins)
+        held = .allocate(capacity: heldMinutes)
+        held.initialize(repeating: 0, count: heldMinutes)
+        coef = .allocate(capacity: taps)
+        coef.initialize(repeating: 0, count: taps)
+        index = .allocate(capacity: taps)
+        index.initialize(repeating: 0, count: taps)
+        // Row p is the kernel for a fraction p / phases: tap j weighs frame k - taps/2 + 1 + j, where
+        // k is the whole frame the output sample falls after. Each row sums to 1.
+        kernel = .allocate(capacity: (phases + 1) * taps)
+        func bessel0(_ x: Double) -> Double {
+            var sum = 1.0, term = 1.0, k = 1.0
+            while term > 1e-12 * sum { term *= (x / (2 * k)) * (x / (2 * k)); sum += term; k += 1 }
+            return sum
+        }
+        let half = Double(taps / 2)
+        for p in 0...phases {
+            let row = kernel + p * taps
+            var sum = 0.0
+            for j in 0..<taps {
+                let x = Double(j - taps / 2 + 1) - Double(p) / Double(phases)
+                let sinc = x == 0 ? 1 : x == x.rounded() ? 0 : sin(Double.pi * x) / (Double.pi * x)
+                let r = x / half
+                let w = abs(r) >= 1 ? 0 : bessel0(kernelBeta * (1 - r * r).squareRoot()) / bessel0(kernelBeta)
+                row[j] = Float(sinc * w)
+                sum += sinc * w
+            }
+            for j in 0..<taps { row[j] = Float(Double(row[j]) / sum) }
+        }
     }
-    deinit { buf.deallocate() }
+    deinit { buf.deallocate(); hist.deallocate(); held.deallocate(); coef.deallocate(); index.deallocate(); kernel.deallocate() }
 
     /// Producer. When the ring is full (output not running yet) the new frames are dropped.
     func push(_ src: UnsafePointer<Int16>, frames n: Int) {
@@ -633,31 +734,153 @@ final class Ring {
         head.store(h + m, ordering: .releasing)
     }
 
-    /// Consumer (real-time thread). Fills `n` frames, with silence where there is no audio.
+    /// Consumer (real-time thread). Fills `n` frames, with silence where there is no audio. Nothing
+    /// here allocates, locks or logs: arithmetic on memory allocated in init, and atomics.
     func pull(into dst: UnsafeMutablePointer<Int16>, frames n: Int) {
-        var t = tail.load(ordering: .relaxed)
+        var r = readPos
         let h = head.load(ordering: .acquiring)
-        var avail = h - t
+        var avail = h - r
         if !primed {
             guard avail >= prefill else { dst.update(repeating: 0, count: n * channels); return }
             primed = true
         }
         if avail > maxFill {
             let keep = min(max(prefill, cushion.load(ordering: .relaxed)), maxTrimTarget)
-            t = h - keep
+            r = h - keep
             avail = keep
             trims.wrappingAdd(1, ordering: .relaxed)
+            frac = 0  // the jump starts the read position on a whole frame
         }
-        let m = min(n, avail)
-        let start = t % capacity
-        let first = min(m, capacity - start)
-        dst.update(from: buf + start * channels, count: first * channels)
-        if m > first { (dst + first * channels).update(from: buf, count: (m - first) * channels) }
-        if m < n {
-            (dst + m * channels).update(repeating: 0, count: (n - m) * channels)
-            underruns.wrappingAdd(1, ordering: .relaxed)
+        track(fill: avail, frames: n)
+        // A new rate is reached over about a window, not in a step, so a tone glides rather than
+        // jumps in pitch.
+        ppm += (ppmGoal - ppm) * Double(n) / Double(driftWindow)
+        let step = 1 + ppm * 1e-6
+        let f = frac
+        let end = f + Double(n) * step
+        let used = Int(end)                        // whole frames the read position moves past
+        let kLast = Int(f + Double(n - 1) * step)  // the frame the last output sample falls after
+        if used <= avail && kLast < avail {
+            // The kernel reaches taps/2 frames past k. A frame past the newest (not written yet) is
+            // taken as the newest, and one before the stream's first as the first: only when the
+            // ring is all but dry, and at the start.
+            let newest = h - 1
+            // Locals, so the loop touches no property of self (no exclusivity checks, and the
+            // compiler can keep them in registers).
+            let buf = self.buf, kernel = self.kernel, coef = self.coef, index = self.index
+            let cap = capacity, nt = taps, np = phases
+            let rAt = r % cap  // where frame r is in buf; one division a callback, not one a frame
+            for i in 0..<n {
+                let p = f + Double(i) * step
+                let k = Int(p)
+                let q = Float(p - Double(k)) * Float(np)
+                let row = min(Int(q), np - 1)
+                let w = q - Float(row)
+                let lo = kernel + row * nt, hi = lo + nt
+                let first = r + k - nt / 2 + 1
+                var base = rAt + k - nt / 2 + 1  // first's place in buf: k is at most n + 1 past r
+                if base < 0 { base += cap } else if base >= cap { base -= cap }
+                if channels == 2 && first >= 0 && first + nt - 1 <= newest && base + nt <= cap {
+                    // The usual case: stereo, the frames in one run of buf. Eight frames at a time
+                    // in SIMD registers: a plain loop does not vectorise (Swift keeps a float sum in
+                    // order). A 512-frame callback took 40-44 us with this and 72 us without (median
+                    // on the output thread, M1, 2026-12-12; a plain copy takes 1.5 us).
+                    let src = UnsafeRawPointer(buf + base * 2), k0 = UnsafeRawPointer(lo), k1 = UnsafeRawPointer(hi)
+                    let w8 = SIMD8<Float>(repeating: w)
+                    var left = SIMD8<Float>(), right = SIMD8<Float>()
+                    for b in stride(from: 0, to: nt, by: 8) {
+                        let a = k0.loadUnaligned(fromByteOffset: b * 4, as: SIMD8<Float>.self)
+                        let z = k1.loadUnaligned(fromByteOffset: b * 4, as: SIMD8<Float>.self)
+                        let c8 = a + w8 * (z - a)
+                        let x = SIMD16<Float>(src.loadUnaligned(fromByteOffset: b * 4, as: SIMD16<Int16>.self))
+                        left += c8 * x.evenHalf
+                        right += c8 * x.oddHalf
+                    }
+                    dst[2 * i] = Int16(clamping: Int(left.sum().rounded()))
+                    dst[2 * i + 1] = Int16(clamping: Int(right.sum().rounded()))
+                } else {
+                    // Across the end of buf, or with frames to clamp.
+                    for j in 0..<nt {
+                        coef[j] = lo[j] + w * (hi[j] - lo[j])
+                        var at = base + (min(max(first + j, 0), newest) - first)
+                        if at >= cap { at -= cap }
+                        index[j] = at * channels
+                    }
+                    for c in 0..<channels {
+                        var y: Float = 0
+                        for j in 0..<nt { y += coef[j] * Float(buf[index[j] + c]) }
+                        dst[i * channels + c] = Int16(clamping: Int(y.rounded()))
+                    }
+                }
+            }
+            frac = end - Double(used)
+            r += used
+        } else {
+            // Not enough audio: what there is plays as it is, then silence, as before the
+            // correction. The read position restarts on a whole frame, a shift of under one frame
+            // at what is a dropout anyway.
+            let m = min(n, avail)
+            let start = r % capacity
+            let first = min(m, capacity - start)
+            dst.update(from: buf + start * channels, count: first * channels)
+            if m > first { (dst + first * channels).update(from: buf, count: (m - first) * channels) }
+            if m < n {
+                (dst + m * channels).update(repeating: 0, count: (n - m) * channels)
+                underruns.wrappingAdd(1, ordering: .relaxed)
+            }
+            frac = 0
+            r += m
         }
-        tail.store(t + m, ordering: .releasing)
+        readPos = r
+        tail.store(max(0, r - taps / 2), ordering: .releasing)
+    }
+
+    /// Consumer: adds one callback's fill to the window. At the end of a window, sets the rate goal
+    /// from the window's median fill and publishes the figures for the stats line.
+    @inline(__always) private func track(fill: Int, frames n: Int) {
+        hist[min(fill / msFrames, histBins - 1)] += 1
+        winCount += 1
+        winSum += fill
+        winMin = min(winMin, fill)
+        winMax = max(winMax, fill)
+        winFrames += n
+        guard winFrames >= driftWindow else { return }
+        var below = 0, bin = 0
+        while (below + Int(hist[bin])) * 2 < winCount { below += Int(hist[bin]); bin += 1 }
+        let median = bin * msFrames + msFrames / 2
+        held[heldBucket] = max(held[heldBucket], cushion.load(ordering: .relaxed))
+        var longest = 0
+        for b in 0..<heldMinutes { longest = max(longest, held[b]) }
+        heldWindows += 1
+        if heldWindows * driftWindow >= 60 * sampleRate {  // a minute: start the next bucket
+            heldWindows = 0
+            heldBucket = (heldBucket + 1) % heldMinutes
+            held[heldBucket] = 0
+        }
+        let goal = min(max(prefill, longest), maxTrimTarget)
+        let err = median - goal
+        ppmGoal = err > driftMargin ? min(maxDriftPPM, Double(err - driftMargin) * driftGain)
+            : err < -driftMargin ? max(-maxDriftPPM, Double(err + driftMargin) * driftGain) : 0
+        ratePPM.store(Int(ppm.rounded()), ordering: .relaxed)
+        targetFill.store(goal, ordering: .relaxed)
+        // Compare-exchange for the extremes, as for Streamer.maxGap: the poll thread may reset them
+        // between a load and a store.
+        var lo = fillMin.load(ordering: .relaxed)
+        while winMin < lo {
+            let (ok, seen) = fillMin.compareExchange(expected: lo, desired: winMin, ordering: .relaxed)
+            if ok { break }
+            lo = seen
+        }
+        var hi = fillMax.load(ordering: .relaxed)
+        while winMax > hi {
+            let (ok, seen) = fillMax.compareExchange(expected: hi, desired: winMax, ordering: .relaxed)
+            if ok { break }
+            hi = seen
+        }
+        fillSum.wrappingAdd(winSum, ordering: .relaxed)
+        fillCount.wrappingAdd(winCount, ordering: .relaxed)
+        hist.update(repeating: 0, count: histBins)
+        winFrames = 0; winCount = 0; winSum = 0; winMin = Int.max; winMax = 0
     }
 }
 
@@ -1914,6 +2137,9 @@ func pollOnce() {
     // longest pause shows how close each minute came to the cushion. The pause is the true maximum gap
     // between reads over the interval (maxGap, taken and reset here); one still in progress is counted
     // in the interval where it ends. A slot with no stream, or no audio yet, logs nothing.
+    // The fill (min, mean and max over the interval, from the ring's 2 s windows), the drift
+    // correction's target and its rate now show what the correction is doing; "fill n/a" when no window
+    // ended in the interval.
     if Date().timeIntervalSince(lastStatsLog) >= statsEverySeconds {
         lastStatsLog = Date()
         for s in slots {
@@ -1921,7 +2147,15 @@ func pollOnce() {
             let u = st.ring.underruns.load(ordering: .relaxed), t = st.ring.trims.load(ordering: .relaxed)
             guard st.lastData.load(ordering: .relaxed) != 0 else { continue }
             let gap = st.maxGap.exchange(0, ordering: .relaxed) / 1_000_000
-            log("slot \(s.n): \(u - st.reportedUnderruns) underrun(s), \(t - st.reportedTrims) trim(s), longest pause \(gap) ms in the last \(Int(statsEverySeconds)) s")
+            let r = st.ring, ms = r.msFrames
+            let lo = r.fillMin.exchange(Int.max, ordering: .relaxed), hi = r.fillMax.exchange(0, ordering: .relaxed)
+            let sum = r.fillSum.exchange(0, ordering: .relaxed), count = r.fillCount.exchange(0, ordering: .relaxed)
+            // The ring adds a window's figures one at a time, so a swap here can split a window
+            // between two lines: harmless, but a line left with a sum and no extremes says n/a.
+            let fill = count > 0 && lo <= hi ? "fill min \(lo / ms) mean \(sum / count / ms) max \(hi / ms) ms" : "fill n/a"
+            let ppm = r.ratePPM.load(ordering: .relaxed)
+            log("slot \(s.n): \(u - st.reportedUnderruns) underrun(s), \(t - st.reportedTrims) trim(s), longest pause \(gap) ms in the last \(Int(statsEverySeconds)) s, "
+                + "\(fill), target \(r.targetFill.load(ordering: .relaxed) / ms) ms, rate \(ppm > 0 ? "+" : "")\(ppm) ppm")
             st.reportedUnderruns = u; st.reportedTrims = t
         }
     }
