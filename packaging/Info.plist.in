@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- The agent's app. It runs scrcpy per adb connection and plays the audio into each slot's
+	     hidden feed itself, so per-app audio tools see it as "Phone Mic". The Makefile fills in
+	     the @NAME@ values. -->
+	<key>CFBundleIdentifier</key>
+	<string>net.aioue.phonemic</string>
+	<key>CFBundleName</key>
+	<string>Phone Mic</string>
+	<key>CFBundleDisplayName</key>
+	<string>Phone Mic</string>
+	<key>CFBundleExecutable</key>
+	<string>phone-mic</string>
+	<key>CFBundleIconFile</key>
+	<string>PhoneMic</string>
+	<!-- The Assets.car icon, which macOS 26 draws full size; CFBundleIconFile is the fallback. -->
+	<key>CFBundleIconName</key>
+	<string>PhoneMic</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.0</string>
+	<!-- Bump when the icon changes: Notification Center kept showing the old icon after the
+	     2026-12-12 redesign, with LaunchServices already returning the new one and usernoted and
+	     iconservices restarted, so it appears to cache app icons per bundle version. -->
+	<key>CFBundleVersion</key>
+	<string>4</string>
+	<!-- 26.0: swiftc targets the macOS it runs on, so the binary needs 26 (otool -l: minos 26.0), and
+	     26 is the only version tested. -->
+	<key>LSMinimumSystemVersion</key>
+	<string>26.0</string>
+	<!-- No Dock icon or menu: the agent runs in the background. -->
+	<key>LSUIElement</key>
+	<true/>
+	<!-- Read by the agent: installed PhoneMic<N>.driver slots. -->
+	<key>PhoneMicSlots</key>
+	<integer>@SLOTS@</integer>
+	<!-- Read by the agent: where it logs, where it keeps its lock file, and the labels of the
+	     LaunchAgents it checks and stops. A leading ~ is the home folder. -->
+	<key>PhoneMicLogDir</key>
+	<string>@LOG_DIR@</string>
+	<key>PhoneMicSupportDir</key>
+	<string>@SUPPORT_DIR@</string>
+	<key>PhoneMicAgentLabel</key>
+	<string>@AGENT_LABEL@</string>
+	<key>PhoneMicAdbServerLabel</key>
+	<string>@ADB_LABEL@</string>
+	<!-- PhoneMicUSBLoggerLabel (optional): the label of a USB drop logger LaunchAgent. When set,
+	     the Open log submenu gets an "Enhanced USB drop logging" switch for it. Not set here:
+	     the logger is a script of the person who installs this, not part of this repo. -->
+</dict>
+</plist>

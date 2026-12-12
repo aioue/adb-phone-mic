@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>@ADB_LABEL@</string>
+
+	<key>Comment</key>
+	<string>The adb server, for Phone Mic and anything else on this Mac that uses adb</string>
+
+	<!-- Why a job of its own: before, whichever client found no server started one (adb forks it), so
+	     the server belonged to Phone Mic, a shell or scrcpy, and died with some of them. Each time
+	     Phone Mic started it, macOS asked again whether Phone Mic may use a removable volume. adb's
+	     server touches the external NVMe at startup, whatever its environment, and Phone Mic was then
+	     ad-hoc signed, a new identity each rebuild. Run from launchd, the request names adb itself
+	     (signed by Google), so one Allow lasts until Homebrew updates platform-tools.
+	     `server nodaemon` keeps it in the foreground for launchd; `adb start-server` would only ask
+	     a server to start and return. Homebrew's symlink, so an upgrade runs the new adb at the
+	     next start. Phone Mic's adb clients and scrcpy set ADB_SERVER_SOCKET=tcp:127.0.0.1:5037, so
+	     they fail rather than fork a server while this one is down; adb only forks for a local
+	     socket (the default or localhost), not an explicit 127.0.0.1.
+
+	     Why `env` runs it: with adb as the executable (signed by Google, team EQHXZ8M8AV) macOS did
+	     not start this job at login. smd logged "Legacy job is not allowed to launch" for it, and
+	     for GoogleUpdater's job (the 2026-12-07 03:49 reboot started nothing; a manual
+	     `launchctl bootstrap` works, as it skips that check). Background task management files a
+	     legacy agent under the developer of the program it starts, and the "Google LLC" toggle in
+	     System Settings > General > Login Items & Extensions is off on purpose, to keep
+	     GoogleUpdater from running. That toggle covers every job whose program Google signed, and
+	     there is no per-item switch. With /usr/bin/env as the program the job is filed as an
+	     unknown developer and allowed, so GoogleUpdater stays blocked and adb runs. env execs adb,
+	     so the running process is still adb; Homebrew updates adb (cask android-platform-tools),
+	     so GoogleUpdater is not needed for it. If the job stops loading at login again, look for
+	     `log show --predicate 'process == "smd"' | grep "not allowed to launch"`.
+     The adb path is Homebrew's on Apple silicon; the agent uses the same path. -->
+	<key>ProgramArguments</key>
+	<array>
+		<string>/usr/bin/env</string>
+		<string>/opt/homebrew/bin/adb</string>
+		<string>-L</string>
+		<string>tcp:localhost:5037</string>
+		<string>server</string>
+		<string>nodaemon</string>
+	</array>
+
+	<!-- Local network privacy exempts launchd daemons but not agents, and attributes an agent to
+	     these apps: Phone Mic already has Local Network allowed, which adb needs to reach phones on
+	     wireless debugging (without it: "No route to host"). -->
+	<key>AssociatedBundleIdentifiers</key>
+	<array>
+		<string>net.aioue.phonemic</string>
+	</array>
+
+	<key>RunAtLoad</key>
+	<true/>
+
+	<!-- Restarted after `adb kill-server` too, or after a newer client kills an older server on a
+	     version mismatch. If a client started its own server in that gap, this job fails to bind
+	     port 5037 and retries every ThrottleInterval until that server exits (Phone Mic's own
+	     clients no longer do this, see above; a shell's adb still can). Not
+	     ADB_REJECT_KILL_SERVER: it would also refuse the version-mismatch restart after a Homebrew
+	     update, leaving every adb client failing. -->
+	<key>KeepAlive</key>
+	<true/>
+	<key>ThrottleInterval</key>
+	<integer>5</integer>
+
+	<!-- USB and wireless phones belong to the logged-in user's session, as does the Phone Mic app
+	     it is associated with. -->
+	<key>LimitLoadToSessionType</key>
+	<string>Aqua</string>
+	<key>ProcessType</key>
+	<string>Interactive</string>
+
+	<key>StandardOutPath</key>
+	<string>@LOG_DIR@/adb-server.log</string>
+	<key>StandardErrorPath</key>
+	<string>@LOG_DIR@/adb-server.log</string>
+</dict>
+</plist>

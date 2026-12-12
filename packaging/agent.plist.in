@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>@AGENT_LABEL@</string>
+
+	<key>Comment</key>
+	<string>Phone Mic: shows the adb-connected phone as a microphone and streams it with scrcpy</string>
+
+	<!-- Through LaunchServices (`open`), not the bundle's executable directly: CoreAudio credits
+	     audio to the bundle of the responsible app, and a process that launchd starts has none, so
+	     per-app audio tools would not see it as Phone Mic.
+	     -W keeps `open` running until the app quits, so KeepAlive restarts it; -g keeps it in the
+	     background.
+	     Not --stdout/--stderr or StandardOutPath for phone-mic.log: the agent opens and rotates
+	     that file itself (see "the log file" in phone-mic-agent.swift), and a launchd- or
+	     `open`-opened file at the same path would keep receiving output after a rotation. -->
+	<key>ProgramArguments</key>
+	<array>
+		<string>/usr/bin/open</string>
+		<string>-W</string>
+		<string>-g</string>
+		<string>@APP@</string>
+	</array>
+
+	<key>RunAtLoad</key>
+	<true/>
+
+	<!-- Always running: it waits for a phone, so the mic appears as soon as adb sees one. Opening
+	     the app again (Finder, the menu) just finds the running one; a second copy started any
+	     other way exits at once on the agent's lock. -->
+	<key>KeepAlive</key>
+	<true/>
+	<key>ThrottleInterval</key>
+	<integer>10</integer>
+
+	<!-- Audio and the menu bar icon need the GUI session. -->
+	<key>LimitLoadToSessionType</key>
+	<string>Aqua</string>
+	<key>ProcessType</key>
+	<string>Interactive</string>
+
+	<!-- Only what `open` itself prints (it cannot launch the app, say). The app's own output goes to
+	     phone-mic.log through the agent; this file stays empty in normal running. Do not rotate it
+	     with newsyslog: `open -W` holds it for as long as the app runs, so a rename would not be
+	     followed. -->
+	<key>StandardOutPath</key>
+	<string>@LOG_DIR@/phone-mic.launchd.log</string>
+	<key>StandardErrorPath</key>
+	<string>@LOG_DIR@/phone-mic.launchd.log</string>
+</dict>
+</plist>
