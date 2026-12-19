@@ -98,10 +98,10 @@ h1 {
 .fine { font-size: 15px; color: var(--dim); }
 .fine code { color: inherit; }
 
-/* Right column: the menu hanging from the bar. The screenshot is 1x, so it is
-   never shown larger. The cyan glow is a blurred layer centred behind it. */
-.shots { display: flex; flex-direction: column; align-items: flex-end; width: 306px; max-width: 100%; }
-.drop { position: relative; isolation: isolate; padding-top: 5px; width: 306px; max-width: 100%; }
+/* Right column: the menu hanging from the bar. The screenshot is 2x (592x378), shown at
+   half size so it stays sharp on Retina screens. The cyan glow is a blurred layer centred behind it. */
+.shots { display: flex; flex-direction: column; align-items: flex-end; width: 296px; max-width: 100%; }
+.drop { position: relative; isolation: isolate; padding-top: 5px; width: 296px; max-width: 100%; }
 .drop::before {
   content: "";
   position: absolute;
@@ -112,7 +112,7 @@ h1 {
   filter: blur(24px);
 }
 .drop img {
-  display: block; width: 306px; border-radius: 12px;
+  display: block; width: 296px; border-radius: 12px;
   box-shadow: 0 28px 70px rgb(0 0 0 / 0.55), 0 0 0 1px rgb(255 255 255 / 0.09);
 }
 
